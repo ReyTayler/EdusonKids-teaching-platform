@@ -253,3 +253,40 @@ def test_products_sum_matches_revenue_tile(manager_client, student_id, direction
 ])
 def test_default_period(today, expected):
     assert svc.default_period(today) == expected
+
+def test_course_sales_use_history_and_flag_ambiguous_purchases(manager_client, student_id, direction_id):
+    _pay_full(student_id, direction_id, '2098-03-01', 100, lessons=4)
+    with connection.cursor() as cur:
+        cur.execute(
+            "INSERT INTO directions (name, total_lessons, active) "
+            "VALUES ('__second_sales_dir__', 16, true) RETURNING id"
+        )
+        other_course = cur.fetchone()[0]
+    _pay_full(student_id, other_course, '2098-03-01', 20, lessons=1, kind='extra')
+
+    first = _pay_full(student_id, other_course, '2098-04-01', 200, lessons=4)
+    _pay_full(student_id, other_course, '2098-04-01', 300, lessons=4)
+    _pay_full(student_id, other_course, '2098-04-01', 40, kind='surcharge', parent=first)
+    _pay_full(student_id, direction_id, '2098-04-01', -10, lessons=-1, kind='refund')
+    _pay_full(student_id, direction_id, '2098-04-01', 400, lessons=4)
+    unlinked = _pay_full(student_id, None, '2098-04-02', 500, lessons=4)
+    _pay_full(student_id, direction_id, '2098-04-02', 600, lessons=4)
+
+    with connection.cursor() as cur:
+        cur.execute(
+            "INSERT INTO directions (name, total_lessons, active) "
+            "VALUES ('__ambiguous_sales_dir__', 16, true) RETURNING id"
+        )
+        ambiguous_course = cur.fetchone()[0]
+    ambiguous = _pay_full(student_id, ambiguous_course, '2098-04-03', 700, lessons=4)
+    _pay_full(student_id, ambiguous_course, '2098-05-01', 800, lessons=4)
+
+    response = manager_client.get(URL, {'from': '2098-04-01', 'to': '2098-04-30'})
+    assert response.status_code == 200
+    sales = response.json()['course_sales']
+    assert sales['sn'] == {'count': 1, 'amount': 200}
+    assert sales['sp'] == {'count': 3, 'amount': 1300}
+    assert sales['monthly'] == [{'month': '2098-04', 'sn': 200, 'sp': 1300}]
+    assert [(row['id'], row['prior_unlinked_id']) for row in sales['review']] == [
+        (unlinked, None), (ambiguous, unlinked),
+    ]

@@ -15,6 +15,9 @@ const RevenueChart = lazy(() =>
 const RecognizedChart = lazy(() =>
   import('./RecognizedChart').then((m) => ({ default: m.RecognizedChart })),
 );
+const CourseSalesSection = lazy(() =>
+  import('./CourseSalesSection').then((m) => ({ default: m.CourseSalesSection })),
+);
 const ProductsTable = lazy(() =>
   import('./ProductsTable').then((m) => ({ default: m.ProductsTable })),
 );
@@ -101,6 +104,14 @@ export default function FinanceDashboardPage() {
               <RevenueChart data={revenue.data} />
             </Suspense>
           </section>
+        </div>
+      )}
+
+      {!revenue.isError && revenue.data?.course_sales && (
+        <div className={revenue.isPlaceholderData ? 'finance-overview--stale' : undefined}>
+          <Suspense fallback={<PageLoading />}>
+            <CourseSalesSection data={revenue.data.course_sales} />
+          </Suspense>
         </div>
       )}
 

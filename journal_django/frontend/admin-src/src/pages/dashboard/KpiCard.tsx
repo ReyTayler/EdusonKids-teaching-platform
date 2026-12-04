@@ -4,13 +4,14 @@ interface Props {
   label: string;
   value: string;
   hint?: string;
+  detail?: string;
   tone?: 'default' | 'info' | 'warning';
   onClick?: () => void;
   active?: boolean;
   className?: string;
 }
 
-export function KpiCard({ label, value, hint, tone = 'default', onClick, active, className }: Props) {
+export function KpiCard({ label, value, hint, detail, tone = 'default', onClick, active, className }: Props) {
   const cls = `kpi-card kpi-card--${tone}` +
     (onClick ? ' kpi-card--clickable' : '') +
     (active ? ' kpi-card--active' : '') + (className ? ` ${className}` : '');
@@ -23,6 +24,7 @@ export function KpiCard({ label, value, hint, tone = 'default', onClick, active,
         {hint && <HelpPopover label={`Подсказка: ${label}`}>{hint}</HelpPopover>}
       </div>
       <div className="kpi-card__value">{value}</div>
+      {detail && <div className="kpi-card__label">{detail}</div>}
     </div>
   );
 }

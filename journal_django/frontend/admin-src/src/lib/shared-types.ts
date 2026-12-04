@@ -534,7 +534,23 @@ export interface ProductRow {
   arpm: number | null;           // среднее по заказам «цена ÷ срок»; нет срока → null
 }
 
+export interface CourseSales {
+  sn: { count: number; amount: number };
+  sp: { count: number; amount: number };
+  monthly: { month: string; sn: number; sp: number }[];
+  review: {
+    id: number;
+    student_id: number;
+    student_name: string;
+    course: string | null;
+    date: string;
+    amount: number;
+    prior_unlinked_id: number | null;
+  }[];
+}
+
 export interface RevenueData {
+  course_sales: CourseSales;
   from: string;             // применённый период 'YYYY-MM-DD'
   to: string;
   revenue: number;

@@ -13,7 +13,7 @@ from decimal import Decimal
 from typing import Any
 
 from django.db.models import (
-    Avg, Case, Count, DecimalField, ExpressionWrapper, F, Min, Q, Sum, Value, When,
+    Avg, Case, Count, DecimalField, Exists, ExpressionWrapper, F, Min, OuterRef, Q, Subquery, Sum, Value, When,
 )
 from django.db.models.functions import Cast, Coalesce
 
@@ -39,6 +39,25 @@ def revenue_for_period(period_start: str, period_end: str):
     return Payment.objects.filter(
         paid_at__gte=period_start, paid_at__lt=period_end,
     ).exclude(kind='refund').aggregate(total=Coalesce(Sum('total_amount'), _ZERO))['total']
+
+
+def course_purchases(date_from: str, date_to: str):
+    purchases = Payment.objects.filter(kind='purchase', total_amount__gt=0)
+    # paid_at имеет точность до дня. В пределах дня порядок задаёт ID.
+    previous = purchases.filter(student_id=OuterRef('student_id')).filter(
+        Q(paid_at__lt=OuterRef('paid_at'))
+        | Q(paid_at=OuterRef('paid_at'), id__lt=OuterRef('id'))
+    )
+    return purchases.filter(paid_at__range=(date_from, date_to)).annotate(
+        repeat=Exists(previous.filter(direction_id=OuterRef('direction_id'))),
+        unlinked=Subquery(
+            previous.filter(direction_id__isnull=True)
+            .order_by('-paid_at', '-id').values('id')[:1],
+        ),
+    ).order_by('paid_at', 'id').values(
+        'id', 'student_id', 'student__full_name', 'direction__name', 'direction_id',
+        'paid_at', 'total_amount', 'repeat', 'unlinked',
+    ).iterator()
 
 
 def revenue_by_day(date_from: str, date_to: str) -> list[dict[str, Any]]:

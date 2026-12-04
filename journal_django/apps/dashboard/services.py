@@ -207,6 +207,42 @@ def get_revenue(from_: Optional[str] = None, to: Optional[str] = None) -> dict:
         'daily': daily,
         'monthly': monthly,
         'products': _products(from_, to),
+        'course_sales': _course_sales(from_, to, [row['month'] for row in monthly]),
+    }
+
+
+def _course_sales(date_from: str, date_to: str, months: list[str]) -> dict:
+    totals = {category: {'count': 0, 'amount': _ZERO} for category in ('sn', 'sp')}
+    monthly = {month: {'sn': _ZERO, 'sp': _ZERO} for month in months}
+    review = []
+    for payment in repository.course_purchases(date_from, date_to):
+        paid_at = payment['paid_at'].isoformat()
+        amount = payment['total_amount']
+        if payment['direction_id'] is None or (not payment['repeat'] and payment['unlinked']):
+            review.append({
+                'id': payment['id'],
+                'student_id': payment['student_id'],
+                'student_name': payment['student__full_name'],
+                'course': payment['direction__name'],
+                'date': paid_at,
+                'amount': js_number(amount),
+                'prior_unlinked_id': payment['unlinked'] if payment['direction_id'] else None,
+            })
+            continue
+        category = 'sp' if payment['repeat'] else 'sn'
+        totals[category]['count'] += 1
+        totals[category]['amount'] += amount
+        monthly[paid_at[:7]][category] += amount
+
+    for total in totals.values():
+        total['amount'] = js_number(total['amount'])
+    return {
+        **totals,
+        'monthly': [
+            {'month': month, 'sn': js_number(row['sn']), 'sp': js_number(row['sp'])}
+            for month, row in monthly.items()
+        ],
+        'review': review,
     }
 
 
@@ -301,7 +337,7 @@ def get_dashboard_cached(from_: Optional[str] = None, to: Optional[str] = None) 
 
 
 def _revenue_key(from_: Optional[str], to: Optional[str]) -> str:
-    return f'finance:{_generation()}:revenue:{from_ or ""}:{to or ""}'
+    return f'finance:{_generation()}:revenue:v2:{from_ or ""}:{to or ""}'
 
 
 def get_revenue_cached(from_: Optional[str] = None, to: Optional[str] = None) -> dict:

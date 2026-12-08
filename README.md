@@ -165,3 +165,7 @@ cd journal_django
 
 Лицензия не назначена: все права принадлежат владельцу. Использование, копирование и
 распространение — только с его письменного разрешения.
+
+
+Telegram API и Xray: [актуальная инструкция](docs/deployment/telegram-proxy.md).
+Proxy необязателен; production env, systemd drop-in и Docker-сеть сохранять при обновлении.

@@ -4,7 +4,9 @@
 #   - TLS держит общий Caddy сервера в своём контейнере. Контейнер web не публикует
 #     порт, а подключён к сети eduson-edge, куда подключён и Caddy. Порт 8090 на этом
 #     сервере занят;
-#   - api.telegram.org с сервера недоступен: журнал и бот ходят через Worker (TELEGRAM_API_BASE).
+#   - Telegram: api.telegram.org через HTTP-вход Xray (HTTPS_PROXY в app.env/bot.env).
+#     Альтернативный TELEGRAM_API_BASE поддерживается. См. docs/deployment/telegram-proxy.md.
+#   - Не выполнять down/network prune: Xray и UFW зависят от существующего bridge.
 #
 # Адрес и домен сервера в репозиторий не попадают: они только в секретах на сервере.
 # Образы собираются на машине разработчика и привозятся готовыми, версия — TAG в .env.
@@ -150,7 +152,7 @@ services:
 
   bot:
     logging: *logging
-    # Long polling через Worker (TELEGRAM_API_BASE в bot.env), входящих портов нет.
+    # Long polling: TELEGRAM_API_BASE + опциональный HTTPS_PROXY в bot.env; входящих портов нет.
     # Токеном опрашивать Telegram может только один процесс.
     image: eduson-prod-bot:${TAG:?TAG не задан в .env}
     env_file: bot.env

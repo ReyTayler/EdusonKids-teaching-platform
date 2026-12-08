@@ -96,3 +96,42 @@ def test_custom_api_base_is_used():
                return_value=_Resp(200, {'ok': True})) as post:
         telegram.send_message(chat_id=1, text='привет')
     assert post.call_args.args[0] == 'https://relay.example/bottkn/sendMessage'
+
+
+@override_settings(TELEGRAM_BOT_TOKEN='fake-test-token')
+def test_proxy_environment_reaches_requests_adapter():
+    """Настоящая подготовка Requests, без сокета и без Telegram."""
+    import os
+    from requests.adapters import BaseAdapter
+    from requests.models import Response
+
+    class CaptureAdapter(BaseAdapter):
+        def send(self, request, **kwargs):
+            assert kwargs['proxies']['https'] == 'http://proxy.invalid:10809'
+            assert kwargs['timeout'] == telegram.TIMEOUT_SECONDS
+            response = Response()
+            response.status_code = 200
+            response._content = b'{"ok": true}'
+            return response
+
+        def close(self):
+            pass
+
+    with patch.dict(os.environ, {'HTTPS_PROXY': 'http://proxy.invalid:10809',
+                                 'NO_PROXY': 'localhost,127.0.0.1'}, clear=True):
+        with requests.Session() as session:
+            session.mount('https://', CaptureAdapter())
+            with patch('apps.notifications.telegram.requests.post', session.post):
+                assert telegram.send_message(chat_id=1, text='synthetic').ok
+
+
+@override_settings(TELEGRAM_BOT_TOKEN='fake-test-token')
+def test_proxy_failures_remain_temporary_and_mask_token():
+    for error_type in (requests.exceptions.ProxyError, requests.exceptions.InvalidProxyURL,
+                       requests.exceptions.ConnectTimeout, requests.exceptions.ReadTimeout):
+        with patch('apps.notifications.telegram.requests.post',
+                   side_effect=error_type('proxy failure /botfake-test-token/sendMessage')):
+            result = telegram.send_message(chat_id=1, text='synthetic')
+        assert not result.ok and not result.blocked
+        assert result.retry_after is None
+        assert 'fake-test-token' not in result.error

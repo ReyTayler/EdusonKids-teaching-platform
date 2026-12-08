@@ -23,6 +23,9 @@
 #   3) release
 #
 # Скрипт трогает на сервере только /opt/eduson-staging.
+# sync ПЕРЕЗАПИСЫВАЕТ app.env/db.env/bot.env из .env.server. До sync сохранить
+# серверные файлы и перенести их актуальные настройки в локальный источник.
+# Не применять этот скрипт к /opt/eduson-prod. См. docs/deployment/telegram-proxy.md.
 #
 # ⚠️ Секреты сервера живут ТОЛЬКО локально в deploy/docker/.env.server (вне git).
 # Если файл потерян и сгенерирован заново, новый пароль базы не совпадёт с
@@ -87,6 +90,9 @@ SMTP_USER=
 SMTP_PASS=
 SMTP_FROM=
 TELEGRAM_BOT_TOKEN=
+TELEGRAM_API_BASE=https://api.telegram.org
+HTTPS_PROXY=
+NO_PROXY=localhost,127.0.0.1,app,web,db,redis,bot
 TELEGRAM_GENERAL_CHAT_ID=0
 BOT_SERVICE_TOKEN=$(rnd 32)
 PAYMENT_BALANCE_GUARD=false
@@ -121,7 +127,11 @@ cmd_sync() {
     printf 'BOT_TOKEN=%s\n' "$(secret TELEGRAM_BOT_TOKEN)"
     printf 'BOT_SERVICE_TOKEN=%s\n' "$(secret BOT_SERVICE_TOKEN)"
     # Журналу адрес приходит через app.env, боту — отсюда. Один на оба процесса.
-    printf 'TELEGRAM_API_BASE=%s\n' "$(secret TELEGRAM_API_BASE)"
+    telegram_api_base="$(secret TELEGRAM_API_BASE)"
+    no_proxy="$(secret NO_PROXY)"
+    printf 'TELEGRAM_API_BASE=%s\n' "${telegram_api_base:-https://api.telegram.org}"
+    printf 'HTTPS_PROXY=%s\n' "$(secret HTTPS_PROXY)"
+    printf 'NO_PROXY=%s\n' "${no_proxy:-localhost,127.0.0.1,app,web,db,redis,bot}"
     printf 'JOURNAL_API_URL=http://app:8000\nJOURNAL_HOST=%s\nTIMEZONE=Europe/Moscow\nLOG_LEVEL=INFO\n' "$DOMAIN"
   } | ssh "$HOST" "umask 077 && cat > $REMOTE/bot.env"
 

@@ -123,3 +123,7 @@ bot/
 
 **В логах бота HTTP 400 от журнала** — `JOURNAL_HOST` не совпал с `ALLOWED_HOSTS`.
 **HTTP 401/403** — разошёлся `BOT_SERVICE_TOKEN` между бот-окружением и журналом.
+
+
+Прокси, Xray, локальный запуск без конфликтов polling: [инструкция](../docs/deployment/telegram-proxy.md).
+HTTPS_PROXY применяется к обычным запросам и getUpdates через HTTPX; NO_PROXY исключает внутренний API.

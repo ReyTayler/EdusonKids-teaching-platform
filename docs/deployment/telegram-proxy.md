@@ -171,3 +171,10 @@ proxy в копии конфига: проверить синтаксис `xray 
 [командная строка Xray](https://xtls.github.io/en/document/command.html),
 [официальный installer](https://github.com/XTLS/Xray-install),
 [Compose down](https://docs.docker.com/reference/cli/docker/compose/down/).
+
+
+## Ручной повтор доставки
+
+Администратор нажимает **Повторить** в строке недоставленного уведомления.
+Запись возвращается в штатную очередь. Для доставки должны работать рассылка
+и диспетчер. Повторный клик по той же записи не дублирует сообщение.

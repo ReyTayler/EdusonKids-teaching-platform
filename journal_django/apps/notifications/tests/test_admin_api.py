@@ -68,3 +68,19 @@ def test_schedule_tab_reports_jobs(admin_client, messages_fixture):
     morning = next(j for j in response.data['jobs'] if j['key'] == 'morning_digest')
     assert morning['schedule'] == '08:00'
     assert 'last_run_at' in morning
+
+
+@pytest.mark.django_db
+def test_retry_resets_failed_message_once(admin_client, manager_client):
+    message = NotificationMessage.objects.create(
+        kind=KIND_MORNING_DIGEST, channel=CHANNEL_DM, chat_id=1,
+        text='проверка', dedup_key='manual-retry', status='failed', attempts=5,
+    )
+    url = LIST_URL + '/retry'
+    assert manager_client.post(url, {'id': message.id}).status_code == 403
+    assert admin_client.post(url, {'id': message.id}).status_code == 202
+    assert admin_client.post(url, {'id': message.id}).status_code == 409
+    message.refresh_from_db()
+    assert message.status == STATUS_QUEUED
+    assert message.attempts == 0
+    assert NotificationMessage.objects.filter(dedup_key='manual-retry').count() == 1

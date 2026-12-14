@@ -7,10 +7,11 @@
 from django.urls import path
 
 from apps.notifications.views import (
-    NotificationListView, NotificationScheduleView, NotificationToggleView,
+    NotificationListView, NotificationRetryView, NotificationScheduleView, NotificationToggleView,
 )
 
 urlpatterns = [
+    path('/retry', NotificationRetryView.as_view(), name='notifications-retry'),
     path('', NotificationListView.as_view(), name='notifications-list'),
     path('/schedule', NotificationScheduleView.as_view(), name='notifications-schedule'),
     path('/toggle', NotificationToggleView.as_view(), name='notifications-toggle'),

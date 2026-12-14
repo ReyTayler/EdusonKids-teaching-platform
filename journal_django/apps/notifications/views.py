@@ -1,6 +1,7 @@
 """Админские вьюхи: справочник аккаунтов, привязка, раздел «Уведомления»."""
 from __future__ import annotations
 
+from rest_framework import serializers
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -9,12 +10,13 @@ from rest_framework.views import APIView
 from apps.core.pagination import StandardPagination
 from apps.core.permissions import IsAdminOrSuperAdmin, ReadStaffWriteAdmin
 from apps.notifications import repository
+from apps.notifications.constants import STATUS_FAILED, STATUS_QUEUED
 from apps.notifications.constants import (
     KIND_FILL_DIGEST, KIND_MORNING_DIGEST, KIND_PARENT_DAY_BEFORE,
     KIND_PARENT_HOUR_BEFORE,
 )
 from apps.notifications.models import (
-    NotificationSettings, TelegramRecipient, TelegramUser,
+    NotificationMessage, NotificationSettings, TelegramRecipient, TelegramUser,
 )
 from apps.notifications.serializers import (
     NotificationMessageSerializer, NotificationSettingsSerializer,
@@ -167,3 +169,21 @@ class NotificationToggleView(APIView):
         user = request.user if request.user.is_authenticated else None
         serializer.save(updated_by=(user.full_name or user.email) if user else None)
         return Response(serializer.data)
+
+
+class NotificationRetryInput(serializers.Serializer):
+    id = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
+
+
+class NotificationRetryView(APIView):
+    permission_classes = [IsAdminOrSuperAdmin]
+
+    def post(self, request: Request) -> Response:
+        payload = NotificationRetryInput(data=request.data)
+        payload.is_valid(raise_exception=True)
+        changed = NotificationMessage.objects.filter(
+            id=payload.validated_data['id'], status=STATUS_FAILED,
+        ).update(status=STATUS_QUEUED, attempts=0, sent_at=None)
+        if not changed:
+            return Response({'detail': 'Сообщение уже в очереди, доставлено или удалено.'}, status=409)
+        return Response({'status': STATUS_QUEUED}, status=202)

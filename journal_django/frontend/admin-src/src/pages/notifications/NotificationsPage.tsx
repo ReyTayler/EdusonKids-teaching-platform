@@ -1,3 +1,4 @@
+import { RetryNotificationButton } from './RetryNotificationButton';
 import { useState } from 'react';
 import { useNotifications, type NotificationRow } from '../../hooks/useNotifications';
 import { useListSearchParams } from '../../hooks/useListSearchParams';
@@ -135,6 +136,7 @@ function NotificationsLog() {
       <DataTable<NotificationRow>
         data={rows}
         columns={LOG_COLUMNS}
+        rowAction={(row) => row.status === 'failed' ? <RetryNotificationButton id={row.id} /> : null}
         title="Журнал уведомлений"
         searchOutside
         isLoading={isFetching}

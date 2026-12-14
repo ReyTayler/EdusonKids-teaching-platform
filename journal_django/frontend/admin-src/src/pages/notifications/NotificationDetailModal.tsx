@@ -1,3 +1,4 @@
+import { RetryNotificationButton } from './RetryNotificationButton';
 import { type ReactNode } from 'react';
 import { Dialog } from '../../components/ui/Dialog';
 import { fmtDateTime } from '../../lib/format';
@@ -51,7 +52,10 @@ export function NotificationDetailModal({ row, onClose }: {
       wide
       title={NOTIFICATION_KIND_LABELS[row.kind] ?? row.kind}
       footer={
+        <>
+          {row.status === 'failed' && <RetryNotificationButton id={row.id} onQueued={onClose} />}
         <button type="button" className="btn-cancel" onClick={onClose}>Закрыть</button>
+        </>
       }
     >
       <div className="notification-detail">

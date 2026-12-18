@@ -53,18 +53,32 @@ def test_non_numeric_filter_400(manager_client):
 
 
 @pytest.mark.django_db
-def test_column_cards_show_more(manager_client, make_student):
-    """«Показать ещё»: GET /columns/:stage_id?offset= догружает карточки колонки."""
-    from apps.renewals.models import RenewalDeal
-    deal = engine.ensure_deal(make_student('__renew_test_student_a__'), cycle_no=1)
-    engine.ensure_deal(make_student('__renew_test_student_b__'), cycle_no=1)
-    stage_id = RenewalDeal.objects.get(id=deal.id).stage_id
+def test_column_cards_show_more(manager_client, make_student, monkeypatch):
+    """Первая карточка — самая новая в стадии, «Показать ещё» догружает старую."""
+    from datetime import timedelta
 
-    resp = manager_client.get(f'{BASE}/columns/{stage_id}?offset=1&filter[student]=__renew_test_student_')
+    from apps.renewals import repository
+    from apps.renewals.models import RenewalDeal
+
+    monkeypatch.setattr(repository, 'COLUMN_LIMIT', 1)
+    older = engine.ensure_deal(make_student('__renew_test_student_a__'), cycle_no=1)
+    newer = engine.ensure_deal(make_student('__renew_test_student_b__'), cycle_no=1)
+    RenewalDeal.objects.filter(pk=older.id).update(
+        stage_entered_at=newer.stage_entered_at - timedelta(days=1),
+    )
+    stage_id = newer.stage_id
+    student_filter = 'filter[student]=__renew_test_student_'
+
+    board = manager_client.get(f'{BASE}?view=board&{student_filter}')
+    assert board.status_code == 200
+    column = next(c for c in board.json()['columns'] if c['stage_id'] == stage_id)
+    assert [card['id'] for card in column['cards']] == [newer.id]
+
+    resp = manager_client.get(f'{BASE}/columns/{stage_id}?offset=1&{student_filter}')
     assert resp.status_code == 200
     data = resp.json()
-    assert data['count'] == 2  # обе сделки в этой стадии
-    assert len(data['cards']) == 1  # offset=1 → вторая карточка
+    assert data['count'] == 2
+    assert [card['id'] for card in data['cards']] == [older.id]
 
 
 @pytest.mark.django_db

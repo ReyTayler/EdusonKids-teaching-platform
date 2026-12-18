@@ -15,7 +15,7 @@ from apps.core.permissions import (
 
 
 def _req(role, method='GET'):
-    user = SimpleNamespace(is_authenticated=True, role=role)
+    user = SimpleNamespace(is_authenticated=True, role=role, pk=None)
     return SimpleNamespace(user=user, method=method)
 
 

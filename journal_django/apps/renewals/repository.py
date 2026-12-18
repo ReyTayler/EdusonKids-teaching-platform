@@ -484,7 +484,7 @@ def _deals_in_stage(stage_id: int, where_sql: str, base_params: list,
             JOIN students s ON s.id = d.student_id
             LEFT JOIN accounts a ON a.id = d.assignee_id
             WHERE {where_sql} AND d.stage_id = %s
-            ORDER BY d.stage_entered_at
+            ORDER BY d.stage_entered_at DESC, d.id DESC
             LIMIT %s OFFSET %s
         """, base_params + [stage_id, limit, offset])
         cols = [c[0] for c in cur.description]

@@ -28,6 +28,8 @@ from datetime import date, datetime
 from django.db import connection
 from django.utils import timezone
 
+from apps.renewals.repository import DIRECTIONS_AGG_SQL
+
 MONTHS_RU = [
     '', 'январь', 'февраль', 'март', 'апрель', 'май', 'июнь',
     'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь',
@@ -50,13 +52,14 @@ def collect_rows(year: int, month: int) -> list[dict]:
     по номеру цикла.
     """
     start, end = month_bounds(year, month)
-    sql = """
+    sql = f"""
         SELECT s.full_name                         AS student_name,
                a.full_name                         AS assignee_name,
                st.label                            AS stage_label,
                (d.outcome_at IS NOT NULL)          AS is_closed,
                COALESCE(d.outcome_at, d.due_at::timestamptz, d.stage_entered_at) AS stage_date,
-               d.cycle_no                          AS cycle_no
+               d.cycle_no                          AS cycle_no,
+               {DIRECTIONS_AGG_SQL}                 AS directions
         FROM renewal_deal d
         JOIN students s       ON s.id = d.student_id
         JOIN renewal_stage st ON st.id = d.stage_id
@@ -81,6 +84,7 @@ def collect_rows(year: int, month: int) -> list[dict]:
             'closed_stage': r['stage_label'] if closed else '',
             'entered_at': timezone.localtime(stage_date).date() if stage_date else None,
             'cycle_no': r['cycle_no'],
+            'direction_names': ', '.join(direction['name'] for direction in r['directions']) or '—',
         })
     return rows
 
@@ -92,6 +96,7 @@ COLUMNS = [
     ('Текущая стадия активной сделки', 'active_stage', 30),
     ('Стадия закрытой сделки', 'closed_stage', 26),
     ('Дата переноса в эту стадию', 'entered_at', 22),
+    ('Курс / направление', 'direction_names', 32),
 ]
 
 
@@ -132,6 +137,8 @@ def render_workbook(rows: list[dict], year: int, month: int) -> bytes:
                 cell.alignment = Alignment(horizontal='center')
             elif key == 'cycle_no':
                 cell.alignment = Alignment(horizontal='center')
+            elif key == 'direction_names':
+                cell.data_type = 's'
 
     ws.freeze_panes = 'A3'
     ws.auto_filter.ref = f'A2:{get_column_letter(ncols)}{max(2, len(rows) + 2)}'

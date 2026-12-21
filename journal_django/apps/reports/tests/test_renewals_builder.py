@@ -8,7 +8,9 @@ from datetime import datetime
 import pytest
 from django.utils import timezone
 
+from apps.directions.models import Direction
 from apps.reports.builders import renewals
+from apps.renewals.models import RenewalDeal
 
 pytestmark = pytest.mark.django_db
 
@@ -122,7 +124,11 @@ def test_lost_deal_is_closed_column(stages):
 def test_render_workbook_readable_with_header(stages):
     f = stages['f']
     sid = f.student('Тестов Тест')
-    f.deal(sid, stages['pipe'], stages['думает'], cycle_no=1, entered_at=_dt(2026, 5, 10))
+    deal_id = f.deal(sid, stages['pipe'], stages['думает'], cycle_no=1, entered_at=_dt(2026, 5, 10))
+    f.deal(sid, stages['pipe'], stages['won'], cycle_no=2, closed_at=_dt(2026, 5, 11))
+    python = Direction.objects.create(name='Python для отчёта')
+    scratch = Direction.objects.create(name='Scratch для отчёта')
+    RenewalDeal.objects.filter(pk=deal_id).update(directions_snapshot=[scratch.pk, python.pk])
     rows = renewals.collect_rows(2026, 5)
 
     content = renewals.render_workbook(rows, 2026, 5)
@@ -136,3 +142,6 @@ def test_render_workbook_readable_with_header(stages):
     assert ws.cell(row=2, column=6).value == 'Дата переноса в эту стадию'
     assert ws.cell(row=3, column=1).value == 'Тестов Тест'
     assert ws.cell(row=3, column=2).value == 1  # cycle_no
+    assert ws.cell(row=2, column=7).value == 'Курс / направление'
+    assert ws.cell(row=3, column=7).value == 'Python для отчёта, Scratch для отчёта'
+    assert ws.cell(row=4, column=7).value == '—'

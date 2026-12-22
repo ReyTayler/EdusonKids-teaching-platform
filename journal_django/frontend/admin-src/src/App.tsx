@@ -38,6 +38,7 @@ import KnowledgeDocumentPage from './pages/knowledge/KnowledgeDocumentPage';
 
 // Recharts — тяжёлая зависимость, держим её вне основного бандла (как FinanceCharts в дашборде финансов).
 const RenewalAnalyticsPage = lazy(() => import('./pages/renewals/RenewalAnalyticsPage'));
+const MethodicsPage = lazy(() => import('./pages/methodics/MethodicsPage'));
 
 const router = createBrowserRouter(createRoutesFromElements(<>
         <Route element={<AuthGate />}>
@@ -77,6 +78,7 @@ const router = createBrowserRouter(createRoutesFromElements(<>
 
             <Route path="/admin/knowledge" element={<KnowledgeListPage />} />
             <Route path="/admin/knowledge/:id" element={<KnowledgeDocumentPage />} />
+            <Route path="/admin/methodics/:slug?" element={<Suspense fallback={<PageLoading />}><MethodicsPage /></Suspense>} />
 
             <Route path="/admin/archive" element={<RequireRole roles={['superadmin']}><ArchivePage /></RequireRole>} />
             <Route path="/admin/audit" element={<RequireRole roles={['superadmin']}><AuditPage /></RequireRole>} />

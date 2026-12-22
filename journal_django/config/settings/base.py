@@ -150,6 +150,7 @@ INSTALLED_APPS = [
     'apps.notifications',
     'django.contrib.postgres',
     'apps.knowledge',
+    'apps.methodics',
     'apps.taskboard',
     'apps.eduson_import',
 ]
@@ -317,6 +318,10 @@ if crontab is not None:
             'task': 'apps.knowledge.tasks.cleanup_orphan_files',
             'schedule': crontab(hour=4, minute=35),
         },
+        'methodics-cleanup-orphan-files': {
+            'task': 'apps.methodics.tasks.cleanup_orphan_files',
+            'schedule': crontab(hour=4, minute=40),
+        },
     })
 
 # ---------------------------------------------------------------------------
@@ -370,6 +375,8 @@ KNOWLEDGE_MAX_IMAGE_PIXELS: int = 50_000_000
 # client_max_body_size на локации загрузки в nginx — там оно с запасом на
 # накладные расходы multipart.
 KNOWLEDGE_MAX_FILE_BYTES: int = 25 * 1024 * 1024
+METHODICS_MAX_FILE_BYTES: int = 50 * 1024 * 1024
+METHODICS_X_ACCEL: bool = env.bool('METHODICS_X_ACCEL', default=bool(KNOWLEDGE_X_ACCEL_PREFIX))
 
 # ---------------------------------------------------------------------------
 # Internationalisation
@@ -405,6 +412,7 @@ REST_FRAMEWORK = {
     # Точечные лимиты по throttle_scope на конкретных вьюхах (DEFAULT_THROTTLE_CLASSES
     # НЕ включаем — иначе лимит применился бы ко всем вьюхам проекта разом).
     'DEFAULT_THROTTLE_RATES': {
+        'methodics_upload': '30/hour',
         # Служебный API Telegram-бота (apps/notifications/integration_views.py).
         'bot_service': '120/min',
         # Загрузка картинок базы знаний — чтобы не залить диск (apps/knowledge).

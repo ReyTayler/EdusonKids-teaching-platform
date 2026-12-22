@@ -43,6 +43,12 @@ const NAV_ICONS: Record<string, ReactElement> = {
   ),
   // «i» в круге — знак справки. Книга не годилась: точно такая же стоит рядом
   // на «Мои уроки», и в одной строке меню они не различались бы.
+  methodics: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 7h7l2 2h9v10H3z" />
+      <path d="M3 7V5h7l2 2h7v2" />
+    </svg>
+  ),
   knowledge: (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
       <circle cx="12" cy="12" r="9.5" />
@@ -60,6 +66,7 @@ const SECTIONS = [
   { key: 'lessons', label: 'Мои уроки', path: '/lessons' },
   { key: 'payroll', label: 'Зарплата', path: '/payroll' },
   { key: 'knowledge', label: 'Wiki', path: '/knowledge' },
+  { key: 'methodics', label: 'Методические пособия', path: '/methodics' },
 ];
 
 

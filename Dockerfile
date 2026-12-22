@@ -110,6 +110,7 @@ COPY --from=front /src/frontend/admin-dist /app/frontend/admin-dist
 COPY --from=front /src/frontend/teacher-dist /app/frontend/teacher-dist
 
 COPY deploy/nginx/snippets/journal-static.conf /etc/nginx/snippets/journal-static.conf
+COPY deploy/nginx/snippets/methodics-headers.conf /etc/nginx/snippets/methodics-headers.conf
 COPY deploy/docker/nginx/proxy-headers.conf /etc/nginx/snippets/proxy-headers.conf
 COPY deploy/docker/nginx/staging.conf /etc/nginx/conf.d/default.conf
 COPY deploy/docker/nginx/10-self-signed-cert.sh /docker-entrypoint.d/10-self-signed-cert.sh

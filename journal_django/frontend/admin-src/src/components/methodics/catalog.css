@@ -1,0 +1,275 @@
+.methodics-courses,
+.methodics-lessons {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.methodics-courses > li,
+.methodics-lessons > li {
+  min-width: 0;
+}
+
+.methodics-course,
+.methodics-lesson {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--bg2);
+  height: 100%;
+  box-sizing: border-box;
+}
+
+.methodics-course {
+  display: flex;
+  align-items: flex-start;
+}
+
+.methodics-course:hover,
+.methodics-course:focus-within {
+  border-color: var(--border-strong);
+}
+
+.methodics-course__content {
+  display: grid;
+  flex: 1;
+  align-self: stretch;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  min-width: 0;
+  gap: var(--space-5);
+  padding: var(--space-5);
+}
+
+.methodics-course__link {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.methodics-course__link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-lg);
+}
+
+.methodics-course__summary {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.methodics-course__summary h2,
+.methodics-lesson__summary h3 {
+  margin: 0;
+  font-size: var(--fs-xl);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.methodics-course__description .clamp-text__body,
+.methodics-lesson__summary p,
+.methodics-description {
+  margin: 0;
+  color: var(--text2);
+  line-height: 1.5;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* Keep the description selectable and its disclosure independent of the course link. */
+.methodics-course__description {
+  position: relative;
+}
+
+.methodics-course__description .clamp-text__body--clamped {
+  -webkit-line-clamp: 4;
+}
+
+.methodics-course__description .clamp-text__more {
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+
+.methodics-description {
+  margin-block: var(--space-2) var(--space-6);
+}
+
+.methodics-course__counts {
+  color: var(--text3);
+  font-size: var(--fs-sm);
+}
+
+.methodics-list-title {
+  font-size: var(--fs-lg);
+  margin: 0 0 var(--space-3);
+}
+
+.methodics-back {
+  color: var(--text2);
+  font-size: var(--fs-sm);
+  text-decoration: none;
+}
+
+.methodics-back:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.methodics-lesson {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+}
+
+.methodics-lesson--pending {
+  background: var(--bg);
+  color: var(--text2);
+}
+
+.methodics-lesson__number {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: var(--space-8);
+  height: var(--space-8);
+  border-radius: var(--r-pill);
+  padding-inline: var(--space-1);
+  background: var(--bg3);
+  color: var(--text2);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.methodics-lesson__summary {
+  flex: 1;
+  min-width: 0;
+}
+
+.methodics-lesson__summary p {
+  margin-top: var(--space-1);
+}
+
+.methodics-lesson__actions {
+  display: grid;
+  min-width: 10rem;
+  gap: var(--space-2);
+  text-align: center;
+}
+
+.methodics-link {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  padding: var(--space-2) var(--space-3);
+  color: var(--text);
+  background: var(--bg2);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  text-align: center;
+  cursor: pointer;
+}
+
+.methodics-link:hover {
+  background: var(--bg3);
+}
+
+.methodics-link--primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.methodics-link--primary:hover {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+  color: var(--bg);
+}
+
+.methodics-link:focus-visible,
+.methodics-back:focus-visible,
+.methodics-course__link:focus-visible::after {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.methodics-lesson__status {
+  color: var(--text3);
+  font-size: var(--fs-sm);
+}
+
+.methodics-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+}
+
+.methodics-course > .methodics-controls {
+  position: relative;
+  margin: var(--space-3) var(--space-3) 0 0;
+}
+
+.methodics-drag {
+  touch-action: none;
+  cursor: grab;
+}
+
+.methodics-drag:active {
+  cursor: grabbing;
+}
+
+.methodics-upload {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--r-md);
+}
+
+.methodics-upload__name {
+  margin: 0;
+  color: var(--text2);
+  overflow-wrap: anywhere;
+}
+
+.methodics-upload__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+@media (max-width: 640px) {
+  .methodics-course__content {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+
+  .methodics-lesson {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-3);
+    padding: var(--space-4);
+  }
+
+  .methodics-lesson:has(.methodics-controls) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .methodics-lesson > .methodics-controls {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .methodics-lesson__actions {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+
+  .methodics-lesson__status {
+    justify-self: start;
+  }
+}

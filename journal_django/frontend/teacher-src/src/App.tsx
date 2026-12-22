@@ -14,6 +14,7 @@ import PayrollPage from './pages/payroll/PayrollPage';
 // календаре, ни в отчёте, то есть на пяти экранах из шести.
 const KnowledgeLibraryPage = lazy(() => import('./pages/knowledge/KnowledgeLibraryPage'));
 const KnowledgeDocumentPage = lazy(() => import('./pages/knowledge/KnowledgeDocumentPage'));
+const MethodicsPage = lazy(() => import('./pages/methodics/MethodicsPage'));
 const SchedulePage = lazy(() => import('./pages/schedule/SchedulePage'));
 
 // basename роутера = Vite base ('/teacher/' в финале, '/teacher-next/' в preview).
@@ -39,6 +40,7 @@ const router = createBrowserRouter(createRoutesFromElements(<>
               path="/knowledge/:id"
               element={<Lazy><KnowledgeDocumentPage /></Lazy>}
             />
+            <Route path="/methodics/:slug?" element={<Lazy><MethodicsPage /></Lazy>} />
             <Route path="*" element={<Navigate to="/calendar" replace />} />
           </Route>
         </Route>

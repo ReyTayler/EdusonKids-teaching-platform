@@ -131,6 +131,7 @@ export const NAV_GROUPS: NavGroup[] = [
       // видят все. Между разделами, закрытыми для большинства ролей, они бы
       // терялись.
       { key: 'knowledge', label: 'Wiki', path: '/admin/knowledge' },
+      { key: 'methodics', label: 'Методические пособия', path: '/admin/methodics' },
       { key: 'reports', label: 'Отчёты', path: '/admin/reports' },
       { key: 'archive', label: 'Архив', path: '/admin/archive', can: canSeeArchive },
       { key: 'accounts', label: 'Учётки', path: '/admin/accounts', can: canSeeAccounts },

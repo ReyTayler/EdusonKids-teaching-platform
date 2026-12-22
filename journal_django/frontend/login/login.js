@@ -9,6 +9,12 @@ let challenge = null;     // login_challenge: verify (вход) ИЛИ enroll (�
 let enableToken = null;   // токен для 2fa/enable при enrollment: enroll (totp) | email2fa (email)
 let enroll = false;
 
+function finishLogin(redirect) {
+  const next = new URLSearchParams(window.location.search).get('next');
+  const materialPath = /^\/materials\/(presentation|guide)\/[a-z0-9_-]+\/[a-z0-9_-]+$/;
+  window.location.replace(next && materialPath.test(next) ? next : (redirect || '/'));
+}
+
 async function post(path, body) {
   const r = await fetch(path, {
     method: 'POST', credentials: 'include',
@@ -38,7 +44,7 @@ $('login-form').addEventListener('submit', async (ev) => {
   const password = $('f-pass').value;
   if (!email || !password) return err('login-err', 'Заполните email и пароль');
   const { ok, status, j } = await post('/api/auth/login', { email, password, role });
-  if (ok && j.redirect) return (window.location = j.redirect);
+  if (ok && j?.redirect) return finishLogin(j.redirect);
   if (status === 429) return err('login-err', (j && j.error) || 'Слишком много попыток, попробуйте позже');
   if (j && j.twofa_required) { challenge = j.challenge_token; enroll = false; openTwofa(j.method); return; }
   if (j && j.twofa_enrollment_required) { challenge = j.challenge_token; enroll = true; openEnroll(); return; }
@@ -134,7 +140,7 @@ $('twofa-form').addEventListener('submit', async (ev) => {
     return err('twofa-err', (j && j.error) || 'Неверный код');
   }
   Otp.setState(input, 'done');
-  window.location = j.redirect || '/';
+  finishLogin(j.redirect);
 });
 
 $('email-resend').addEventListener('click', async () => {

@@ -8,8 +8,11 @@ Phase 2: simple reference sections (teachers, directions, discounts, settings, a
 from django.urls import include, path
 
 from apps.core.views import HealthView
+from apps.methodics.delivery import material
 
 urlpatterns = [
+    path('materials/presentation/<slug:course_slug>/<slug:lesson_slug>', material, {'field': 'presentation_file'}),
+    path('materials/guide/<slug:course_slug>/<slug:lesson_slug>', material, {'field': 'guide_file'}),
     path('api/admin/archive', include('apps.archive.urls')),
     path('health', HealthView.as_view(), name='health'),
     # Phase 7 — auth (/api/auth/* — ПЕРВЫМ, как в Express: /api/auth → /api/admin → /api)
@@ -59,6 +62,7 @@ urlpatterns = [
     # База знаний — документация компании (спека 2026-08-06).
     # Чтение — любая аутентифицированная роль, запись — admin/superadmin.
     path('api/admin/knowledge', include('apps.knowledge.urls')),
+    path('api/admin/methodics', include('apps.methodics.urls')),
     # Telegram-уведомления: справочник аккаунтов (manager/admin) и раздел
     # «Уведомления» — журнал доставки + расписание (только admin/superadmin).
     path('api/admin/telegram-users', include('apps.notifications.telegram_users_urls')),

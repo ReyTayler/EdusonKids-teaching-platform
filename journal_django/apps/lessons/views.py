@@ -23,14 +23,23 @@ Back-compat: top-level query group_id/teacher_id/date_from/date_to мержат�
 """
 from __future__ import annotations
 
+import hashlib
+import json
+
+from django.db import transaction
 from rest_framework import status
-from rest_framework.exceptions import NotFound
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.core.permissions import ReadStaffWriteAdmin, ReadStaffWriteSuperAdmin
+from apps.lessons.models import Lesson
+from apps.payroll import repository as payroll_repository
+from apps.payroll.models import Payroll
+from apps.payroll.recalc import preview_lesson
 from apps.lessons import services
+from apps.lessons.history import list_lesson_history
 from apps.lessons.exceptions import (
     AttendanceCompensatedElsewhere, AttendanceHasScheduledMakeup, AttendanceLockedByTransfer,
     CoursePositionVanished,
@@ -39,7 +48,7 @@ from apps.lessons.exceptions import (
 )
 from apps.lessons.record_url_rule import replace_rule, rule_payload
 from apps.lessons.serializers import (
-    AttendanceUpdateSerializer,
+    AttendanceUpdateSerializer, JournalSaveSerializer,
     LessonCreateSerializer,
     LessonUpdateSerializer,
     RecordUrlRuleInputSerializer,
@@ -162,6 +171,8 @@ class LessonListCreateView(APIView):
 
     def get(self, request: Request) -> Response:
         params = _parse_list_params(request)
+        if request.query_params.get('include_missed') == '1':
+            return Response(list_lesson_history(**params))
         data = services.list_lessons(**params)
         return Response(_strip_payroll_for_role(data, request.user.role))
 
@@ -215,7 +226,7 @@ class LessonDetailView(APIView):
         lesson = services.get_lesson_full(pk)
         if lesson is None:
             raise NotFound({'error': 'Not found'})
-        return Response(_strip_payroll_for_role(lesson, request.user.role))
+        return Response(_journal_data(lesson, request.user.role))
 
     def patch(self, request: Request, pk: int) -> Response:
         serializer = LessonUpdateSerializer(data=request.data)
@@ -237,6 +248,81 @@ class LessonDetailView(APIView):
         if not ok:
             raise NotFound({'error': 'Not found'})
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def _journal_data(lesson, role):
+    data = _strip_payroll_for_role(lesson, role)
+    snapshot = json.dumps(data, default=str, sort_keys=True)
+    return {**data, 'journal_version': hashlib.sha256(snapshot.encode()).hexdigest()}
+
+
+class JournalConflict(Exception):
+    """Карточка изменилась после загрузки."""
+
+
+@transaction.atomic
+def _save_journal(pk, changes, role):
+    if not Lesson.objects.select_for_update().filter(pk=pk).exists():
+        raise NotFound()
+    payroll = Payroll.objects.select_for_update().filter(lesson_id=pk).first()
+    current = _journal_data(services.get_lesson_full(pk), role)
+    if current['journal_version'] != changes['version']:
+        raise JournalConflict('Урок уже изменён. Обновите карточку и проверьте данные.')
+
+    original = {a['student_id']: a['present'] for a in current['attendance']}
+    # Сначала добавляем присутствующих, чтобы при замене единственного
+    # пришедшего не получить промежуточный урок без учеников.
+    for mark in sorted(changes['attendance'], key=lambda m: not m['present']):
+        sid = mark['student_id']
+        if sid not in original:
+            raise ValidationError({'error': 'Ученика нет в ведомости.'})
+        if original[sid] != mark['present']:
+            if not services.update_attendance_cell(pk, sid, mark['present']):
+                raise JournalConflict('Не удалось изменить посещаемость.')
+
+    if changes['reset'] or changes.get('payroll'):
+        if not payroll:
+            raise JournalConflict('Начисление за урок отсутствует.')
+        if changes['reset']:
+            payroll_repository.reset_payroll(payroll.pk)
+        if changes.get('payroll'):
+            payroll_repository.update_payroll(payroll.pk, changes['payroll'])
+    return _journal_data(services.get_lesson_full(pk), role)
+
+
+class LessonJournalView(APIView):
+    permission_classes = [ReadStaffWriteAdmin]
+
+    def get(self, request, pk):
+        if request.user.role != 'superadmin':
+            raise PermissionDenied()
+        lesson = services.get_lesson_full(pk)
+        if lesson is None:
+            raise NotFound()
+        try:
+            count = int(request.query_params.get('present', ''))
+        except ValueError:
+            raise ValidationError({'error': 'Проверьте число присутствующих.'})
+        if not 0 <= count <= len(lesson['attendance']):
+            raise ValidationError({'error': 'Проверьте число присутствующих.'})
+        result = preview_lesson(pk, count)
+        return Response({'payment': result.payment, 'penalty': result.penalty,
+                         'rule_note': result.rule_note})
+
+    def patch(self, request, pk):
+        if ('payroll' in request.data or 'reset' in request.data) and request.user.role != 'superadmin':
+            raise PermissionDenied()
+        serializer = JournalSaveSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            return Response(_save_journal(pk, serializer.validated_data, request.user.role))
+        except UnpaidAttendanceBlocked as e:
+            return Response({'error': str(e), 'code': UNPAID_ATTENDANCE_BLOCKED}, status=400)
+        except LessonWithoutPresentStudents as e:
+            return Response({'error': str(e)}, status=400)
+        except (SystemLessonProtected, AttendanceCompensatedElsewhere, JournalConflict,
+                AttendanceHasScheduledMakeup, AttendanceLockedByTransfer) as e:
+            return Response({'error': str(e)}, status=409)
 
 
 class AttendanceCellView(APIView):

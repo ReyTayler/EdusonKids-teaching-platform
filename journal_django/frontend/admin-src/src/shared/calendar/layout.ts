@@ -38,13 +38,14 @@ export function layoutColumn(
   bodyHeight: number,
   rowH: number,
   startMin = 0,
+  minHeight = MIN_BLOCK_H,
 ): Laid[] {
   const items: Laid[] = occs
     .map((occ, i) => {
       const rawTop = Math.max(0, ((toMinutes(occ.time!) - startMin) / 60) * rowH);
       const minutes = occ.durationMinutes ?? 60;
       const raw = (minutes / 60) * rowH - 4;
-      const height = Math.max(MIN_BLOCK_H, Math.min(raw, bodyHeight - rawTop - 4));
+      const height = Math.max(minHeight, Math.min(raw, bodyHeight - rawTop - 4));
       // Урок у полуночи (23:50 и т.п.): MIN_BLOCK_H мог бы выпихнуть блок ниже
       // сетки — поднимаем top, чтобы top+height не выходил за низ колонки.
       const top = Math.min(rawTop, bodyHeight - height - 2);

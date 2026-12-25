@@ -1,5 +1,16 @@
 import { Link } from 'react-router-dom';
 
+export function OpenLabel({ label = 'Открыть' }: { label?: string }) {
+  return (
+    <>
+      <span className="btn-open__label">{label}</span>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M4 12h16m-7-7 7 7-7 7" />
+      </svg>
+    </>
+  );
+}
+
 /**
  * Переход в карточку сущности из строки списка.
  *
@@ -20,16 +31,13 @@ export function RowOpenButton({ to, label = 'Открыть', title }: {
     <Link
       className="btn-open"
       to={to}
-      /* На узком экране подпись прячется и остаётся один шеврон — имя ссылки
+      /* На узком экране подпись прячется и остаётся один значок — имя ссылки
          обязано пережить это, иначе кнопка станет безымянной для скринридера. */
       aria-label={label}
       title={title || label}
       onClick={(e) => e.stopPropagation()}
     >
-      <span className="btn-open__label">{label}</span>
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <polyline points="9 18 15 12 9 6" />
-      </svg>
+      <OpenLabel label={label} />
     </Link>
   );
 }

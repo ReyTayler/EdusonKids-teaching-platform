@@ -92,4 +92,6 @@ class ExtraLessonRecordSerializer(StrictSerializer):
     record_url = serializers.CharField(
         allow_null=True, allow_blank=True, required=False, trim_whitespace=False,
     )
+    expected_date = serializers.DateField(required=False)
+    expected_time = serializers.TimeField(required=False, input_formats=['%H:%M'])
     present = serializers.BooleanField()

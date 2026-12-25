@@ -10,10 +10,11 @@ from django.urls import path
 
 from apps.lessons.views import (
     AttendanceCellView, AttendanceUnpaidSkipView, LessonDetailView, LessonListCreateView,
-    RecordUrlRuleView,
+    LessonJournalView, RecordUrlRuleView,
 )
 
 urlpatterns = [
+    path('/<int:pk>/journal', LessonJournalView.as_view(), name='lesson-journal'),
     path('', LessonListCreateView.as_view(), name='lessons-list-create'),
     path('/record-url-rule', RecordUrlRuleView.as_view(), name='lessons-record-url-rule'),
     path('/<int:pk>', LessonDetailView.as_view(), name='lessons-detail'),

@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Optional
 
 from django.db import transaction
-from django.db.models import Case, F, IntegerField, Value, When
+from django.db.models import Case, F, Q, IntegerField, Value, When
 from django.db.models.functions import Coalesce
 
 from apps.extra_lessons.models import (
@@ -223,7 +223,7 @@ def lock_for_record(resolution_id) -> Optional[dict]:
     (не joined-таблицу lessons) — этого достаточно (сериализуем правки самой резолюции)."""
     return (AbsenceResolution.objects.select_for_update(of=('self',)).filter(id=resolution_id)
             .values('id', 'status', 'assigned_teacher_id', 'missed_lesson_id', 'student_id',
-                    'scheduled_date', 'duration_minutes', 'kind', 'group_id',
+                    'scheduled_date', 'scheduled_time', 'duration_minutes', 'kind', 'group_id',
                     'target_lesson_number',
                     missed_lesson_group_id=F('missed_lesson__group_id')).first())
 
@@ -420,7 +420,12 @@ def list_resolutions(page=1, page_size=50, sort_by=QUEUE_ORDER, sort_dir='desc',
     return {'rows': rows, 'total': total, 'page': page, 'page_size': page_size}
 
 
-def unfilled_extra_lessons(today, teacher_id=None) -> list[dict]:
+def _waiting_assignments():
+    from apps.scheduling.missed_lessons import open_reports
+    return open_reports(include_extra=True).filter(assignment_id__isnull=False).values('assignment_id')
+
+
+def unfilled_extra_queryset(today, teacher_id=None):
     """Незаполненные доп.уроки (отработки) по школе с датой <= today — источник
     вкладки «Заполнить». makeup_scheduled без факта; pending имеет scheduled_date
     NULL и не попадает, makeup_done имеет проставленный fact_lesson. Overdue-порог
@@ -431,8 +436,14 @@ def unfilled_extra_lessons(today, teacher_id=None) -> list[dict]:
         fact_lesson__isnull=True,
         scheduled_date__lte=today,
     )
+    qs = qs.exclude(pk__in=_waiting_assignments())
     if teacher_id is not None:
         qs = qs.filter(assigned_teacher_id=teacher_id)
+    return qs
+
+
+def unfilled_extra_lessons(today, teacher_id=None) -> list[dict]:
+    qs = unfilled_extra_queryset(today, teacher_id)
     # Группа резолюции: для makeup — группа пропущенного урока; для extra (сверх
     # курса, missed_lesson=NULL) — из поля `group`. Coalesce покрывает оба.
     # Алиасы _grp_* (не group_id/group_name) — иначе конфликт с полем group_id.
@@ -463,6 +474,7 @@ def scheduled_on(target_date) -> list[dict]:
     return list(
         AbsenceResolution.objects
         .filter(status=MAKEUP_SCHEDULED, scheduled_date=target_date)
+        .exclude(pk__in=_waiting_assignments())
         .values(
             'id', 'assigned_teacher_id', 'scheduled_date', 'scheduled_time',
             'student_id', 'kind',
@@ -484,12 +496,14 @@ def assignments_in_window(teacher_id, window_from, window_to) -> list[dict]:
     if teacher_id is not None:
         qs = qs.filter(assigned_teacher_id=teacher_id)
     rows = list(
-        qs.values('id', 'scheduled_date', 'scheduled_time', 'duration_minutes', 'status',
-                  teacher_id=F('assigned_teacher_id'),
-                  teacher_name=F('assigned_teacher__name'),
-                  missed_lesson_group_name=Coalesce(
-                      F('group__name'), F('missed_lesson__group__name')),
-                  _student_name=F('student__full_name')))
+        qs.annotate(report_waiting=Q(pk__in=_waiting_assignments())).values(
+            'id', 'report_waiting', 'kind', 'scheduled_date', 'scheduled_time', 'duration_minutes', 'status',
+            teacher_id=F('assigned_teacher_id'),
+            teacher_name=F('assigned_teacher__name'),
+            missed_lesson_group_name=Coalesce(F('group__name'), F('missed_lesson__group__name')),
+            _student_name=F('student__full_name'),
+        )
+    )
     for r in rows:
         name = r.pop('_student_name')
         r['student_names'] = [name] if name else []

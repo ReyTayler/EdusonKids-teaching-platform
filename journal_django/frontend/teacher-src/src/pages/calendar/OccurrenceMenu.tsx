@@ -77,7 +77,7 @@ export function OccurrenceMenu({
           title={isFuture ? 'Занятие ещё не наступило' : undefined}
           onClick={onSubmitLesson}
         >
-          {occ.extraLessonId != null ? 'Провести доп.урок' : 'Отметить урок'}
+          {occ.reportWaiting ? 'Посмотреть отчёт' : occ.extraLessonId != null ? 'Отметить доп.урок' : 'Отметить урок'}
           {isFuture && <span className="occ-menu-item-hint">доступно в день урока</span>}
         </button>
       )}

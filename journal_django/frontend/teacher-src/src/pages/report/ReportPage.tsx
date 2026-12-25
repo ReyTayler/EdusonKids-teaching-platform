@@ -3,6 +3,7 @@ import { useCalendar } from '../../hooks/useCalendar';
 import type { OccStatus, Occurrence } from '../../lib/types';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { LessonPopup } from '../calendar/LessonPopup';
+import { LessonReportModal } from '../../components/lessons/LessonReportModal';
 import { PageHead } from '../../components/ui/PageHead';
 import { resolveDirectionColor } from '../../lib/subjects';
 import {
@@ -10,12 +11,13 @@ import {
   addDays, dayMonth, columnIndexOfIsoDate,
 } from '../../lib/dates';
 
-type Filter = 'all' | OccStatus | 'notime';
+type Filter = 'all' | OccStatus | 'notime' | 'waiting';
 
 const FILTERS: { key: Filter; label: string; cls?: string }[] = [
   { key: 'all', label: 'Все' },
   { key: 'done', label: 'Заполнено', cls: 'done' },
   { key: 'overdue', label: 'Надо заполнить', cls: 'overdue' },
+  { key: 'waiting', label: 'Ожидают решения' },
   { key: 'pending', label: 'Ещё не было' },
   { key: 'moved', label: 'Перенесены' },
   { key: 'cancelled', label: 'Отменены' },
@@ -47,6 +49,7 @@ export default function ReportPage() {
   const stats = useMemo(() => {
     let done = 0, overdue = 0, pending = 0;
     for (const occ of occAll) {
+      if (occ.reportWaiting) continue;
       if (occ.status === 'done') done++;
       else if (occ.status === 'overdue') overdue++;
       else if (occ.status === 'pending') pending++;
@@ -57,7 +60,8 @@ export default function ReportPage() {
   const filtered = useMemo(() => {
     if (filter === 'all') return occAll;
     if (filter === 'notime') return occAll.filter((o) => !o.time);
-    return occAll.filter((o) => o.status === filter);
+    if (filter === 'waiting') return occAll.filter((o) => o.reportWaiting);
+    return occAll.filter((o) => !o.reportWaiting && o.status === filter);
   }, [occAll, filter]);
 
   const byCol: Occurrence[][] = Array.from({ length: 7 }, () => []);
@@ -123,7 +127,7 @@ export default function ReportPage() {
                 {items.map((occ, i) => (
                   <div
                     key={`${occ.group}-${occ.date}-${occ.time}-${i}`}
-                    className={`lrow${occ.status === 'cancelled' ? ' cancelled' : ''}`}
+                    className={`lrow${occ.status === 'cancelled' ? ' cancelled' : ''}${occ.reportWaiting ? ' missed' : ''}`}
                     style={{ ['--subject-color' as any]: resolveColor(occ) }}
                     onClick={() => setSelected(occ)}
                     role="button" tabIndex={0}
@@ -134,7 +138,7 @@ export default function ReportPage() {
                       <div className="lrow-title">{occ.groupDisplay}</div>
                       <div className="lrow-meta">{occ.isGroup ? `${occ.students.length} уч.` : occ.teacher}</div>
                     </div>
-                    <StatusPill status={occ.status} label={occ.label} />
+                    <StatusPill status={occ.reportWaiting ? 'missed' : occ.status} label={occ.label} />
                   </div>
                 ))}
               </div>
@@ -143,7 +147,10 @@ export default function ReportPage() {
         </div>
       )}
 
-      {selected && <LessonPopup lesson={selected} onClose={() => setSelected(null)} />}
+      {selected && ((selected.extraLessonId != null || (selected.seq != null && selected.id != null)) &&
+        selected.status !== 'done' && selected.status !== 'cancelled'
+        ? <LessonReportModal occurrence={selected} onClose={() => setSelected(null)} />
+        : <LessonPopup lesson={selected} onClose={() => setSelected(null)} />)}
     </div>
   );
 }

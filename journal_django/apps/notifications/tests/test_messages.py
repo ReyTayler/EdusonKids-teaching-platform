@@ -32,8 +32,9 @@ def test_fill_digest_always_has_the_required_footer():
         {'date': datetime.date(2026, 8, 2), 'time': '16:00', 'group': 'ПИ1054',
          'direction': 'Python', 'seq': 11},
     ])
+    assert text.startswith('Уроки без отчёта\n\n')
     assert '• 02.08, 16:00 — ПИ1054 (Python) — урок №11' in text
-    assert 'Если уроков не было, сообщите менеджеру или администратору.' in text
+    assert 'Пожалуйста, заполните отчёты по этим урокам в кабинете преподавателя.' in text
 
 
 def test_fill_digest_line_without_direction_does_not_break():

@@ -177,3 +177,123 @@ def test_unburn_reverses_everything(absence_pending, lessons_done):
 def test_delete_fact_rejects_pending(absence_pending):
     with pytest.raises(ValueError):
         services.delete_fact(absence_pending.id, _FakeRequest())
+
+
+@pytest.fixture
+def signal_absence(absence_pending):
+    from apps.scheduling.models import MissedLessonReport
+    yield absence_pending
+    from apps.accounts.models import Account
+    Account.objects.filter(email='extra-signal@example.test').delete()
+    MissedLessonReport.objects.filter(student_id=absence_pending.student_id).delete()
+    AbsenceResolution.objects.filter(student_id=absence_pending.student_id, kind='extra').delete()
+
+
+@pytest.mark.parametrize('kind,action', [('makeup', 'burn'), ('makeup', 'move'),
+                                         ('extra', 'move'), ('extra', 'cancel'), ('extra', 'withdraw')])
+def test_assignment_reports(signal_absence, payroll_rates, kind, action, api_client_for, manager_client):
+    from datetime import time, timedelta
+    from apps.accounts.models import Account
+    from apps.core.utils.dates import msk_now
+    from apps.scheduling.models import MissedLessonReport
+    from apps.scheduling.missed_lessons import blocker, open_reports
+    from apps.extra_lessons.models import MAKEUP_SCHEDULED
+
+    now = msk_now()
+    row = signal_absence
+    teacher = row.missed_lesson.teacher
+    account = Account.objects.create(role='teacher', teacher=teacher, email='extra-signal@example.test')
+    if kind == 'extra':
+        row = AbsenceResolution.objects.create(kind=kind, student_id=row.student_id,
+                                                group_id=row.missed_lesson.group_id)
+    row.assigned_teacher = teacher
+    row.scheduled_date = now.date() - timedelta(days=1)
+    row.scheduled_time = time(10)
+    row.duration_minutes = 60
+    row.status = MAKEUP_SCHEDULED
+    row.save()
+    teacher_client = api_client_for(account)
+    url = f'/api/extra-reports/{row.pk}'
+    assert manager_client.get(url).status_code == 403
+    expected = teacher_client.get(url).json()['lesson']
+    assert expected['studentId'] == row.student_id
+    assert expected['kind'] == kind
+    assert expected['groupName'] == signal_absence.missed_lesson.group.name
+    data = {'expected': expected, 'side': 'client', 'agreement': 'no', 'comment': 'Ученик не пришёл'}
+    stale_expected = {**data, 'expected': dict(expected, studentId=row.student_id + 1)}
+    assert teacher_client.post(url, stale_expected, format='json').status_code == 409
+    result = teacher_client.post(url, data, format='json')
+    assert result.status_code == 200, result.json()
+    pk = result.json()['id']
+    assert teacher_client.post(url, data, format='json').json()['id'] == pk
+    assert teacher_client.get(url).json()['waiting']
+    assert blocker(signal_absence.missed_lesson.group_id, now.date(), time(12),
+                   include_unfilled=False) is None
+    from apps.core.exceptions import Conflict
+    with pytest.raises(Conflict):
+        services.cancel_assignment(row.pk, _FakeRequest())
+    assert not open_reports().filter(pk=pk).exists()
+    # Сигнал касается конкретного назначения, даже когда группа и время совпадают.
+    other = AbsenceResolution.objects.create(
+        kind='extra', student_id=row.student_id, group_id=signal_absence.missed_lesson.group_id,
+        assigned_teacher=teacher, scheduled_date=row.scheduled_date, scheduled_time=row.scheduled_time,
+        duration_minutes=60, status=MAKEUP_SCHEDULED,
+    )
+    assert not teacher_client.get(f'/api/extra-reports/{other.pk}').json()['waiting']
+    assert repository.unfilled_extra_queryset(now.date()).filter(pk=other.pk).exists()
+    other.delete()
+    assert not repository.unfilled_extra_queryset(now.date()).filter(pk=row.pk).exists()
+    assert not [r for r in repository.scheduled_on(row.scheduled_date) if r['id'] == row.pk]
+    assert teacher_client.post(f'/api/extra-lessons/{row.pk}/record', {'present': True}, format='json').status_code == 409
+    api_url = f'/api/admin/dashboard/missed-lessons/{pk}'
+    details = manager_client.get(api_url).json()
+    assert details['kind'] == kind and details['expected_count'] == 1
+    assert details['student_name'] == row.student.full_name
+    history = manager_client.get(f'/api/admin/lessons?include_missed=1&group_id={details["group_id"]}').json()
+    entry = next(item for item in history['rows'] if item['id'] == details['meeting_id'])
+    assert entry['lesson_type'] == 'extra' and entry['outcome'] == 'missed'
+    assert entry['expected_count'] == 1 and entry['present_count'] == 0
+    events = repository.assignments_in_window(teacher.id, row.scheduled_date, row.scheduled_date)
+    assert next(r for r in events if r['id'] == row.pk)['report_waiting']
+    payload = {'action': action, 'note': 'Согласовали с семьёй'}
+    if action == 'move':
+        invalid = dict(payload, new_date=row.scheduled_date.isoformat(), new_time='13:00')
+        assert manager_client.post(api_url+'/resolve', invalid, format='json').status_code == 400
+        payload.update(new_date=(now.date() + timedelta(days=2)).isoformat(), new_time='14:00')
+    else:
+        invalid = dict(payload, action='burn' if kind == 'extra' else 'cancel')
+        assert manager_client.post(api_url+'/resolve', invalid, format='json').status_code == 400
+    if action == 'move':
+        busy = AbsenceResolution.objects.create(
+            kind='extra', student_id=row.student_id, group_id=details['group_id'],
+            assigned_teacher=teacher, scheduled_date=now.date() + timedelta(days=2),
+            scheduled_time=time(14, 15), duration_minutes=30, status=MAKEUP_SCHEDULED,
+        )
+        assert manager_client.post(api_url+'/resolve', payload, format='json').status_code == 400
+        busy.delete()
+    if action == 'burn':
+        from unittest.mock import patch
+        with patch.object(services, 'burn', side_effect=ValueError('Нельзя списать занятие')):
+            assert manager_client.post(api_url+'/resolve', payload, format='json').status_code == 400
+        row.refresh_from_db()
+        assert row.status == MAKEUP_SCHEDULED and teacher_client.get(url).json()['waiting']
+    reply = manager_client.post(api_url+'/resolve', payload, format='json')
+    assert reply.status_code == 200, reply.json()
+    assert manager_client.post(api_url+'/resolve', payload, format='json').status_code == 409
+    report = MissedLessonReport.objects.get(pk=pk)
+    assert report.student_id == row.student_id and report.original_date == now.date() - timedelta(days=1)
+    if action == 'cancel':
+        assert not AbsenceResolution.objects.filter(pk=row.pk).exists()
+    else:
+        row.refresh_from_db()
+        if action == 'burn':
+            assert row.status == BURNED and row.fact_lesson.lesson_type == 'burned'
+            assert Payroll.objects.get(lesson_id=row.fact_lesson_id).payment == 0
+        elif action == 'move':
+            assert row.scheduled_date == now.date() + timedelta(days=2)
+            assert row.scheduled_time == time(14) and row.status == MAKEUP_SCHEDULED
+            assert teacher_client.post(url, data, format='json').status_code == 409
+            stale = {'present': True, 'expected_date': expected['date'], 'expected_time': expected['time']}
+            assert teacher_client.post(f'/api/extra-lessons/{row.pk}/record', stale, format='json').status_code == 409
+        else:
+            assert repository.unfilled_extra_queryset(now.date()).filter(pk=row.pk).exists()

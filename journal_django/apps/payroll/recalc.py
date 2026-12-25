@@ -171,6 +171,26 @@ def _lock_markers(marker_qs) -> list[dict]:
     )
 
 
+def preview_lesson(lesson_id, present_count):
+    row, = _lesson_rows([lesson_id])
+    row['present'] = present_count
+    return _calculate_lesson(row, load_rate_cards(), _load_personal({row['group_id']}))
+
+
+def _calculate_lesson(row, cards, personal_by_group):
+    lesson = LessonInput(
+        teacher_id=row['teacher_id'], group_id=row['group_id'],
+        lesson_date=row['lesson_date'], lesson_number=row['lesson_number'],
+        is_individual=row['group__is_individual'],
+        direction_id=row['group__direction_id'],
+        direction_name=row['group__direction__name'],
+        submitted_at=row['submitted_at'], submitted_by_token=row['submitted_by_token'],
+        present_count=row['present'], lesson_type=row['lesson_type'],
+    )
+    return lesson_pay(lesson, rates_on(cards, lesson.lesson_date),
+                     personal_by_group.get(lesson.group_id, ()))
+
+
 def _recalc_lessons(rows, cards, personal_by_group) -> dict:
     from apps.payroll.models import Payroll
 
@@ -184,19 +204,9 @@ def _recalc_lessons(rows, cards, personal_by_group) -> dict:
 
     to_create, to_update = [], []
     for row in rows:
-        lesson = LessonInput(
-            teacher_id=row['teacher_id'], group_id=row['group_id'],
-            lesson_date=row['lesson_date'], lesson_number=row['lesson_number'],
-            is_individual=row['group__is_individual'],
-            direction_id=row['group__direction_id'],
-            direction_name=row['group__direction__name'],
-            submitted_at=row['submitted_at'], submitted_by_token=row['submitted_by_token'],
-            present_count=row['present'], lesson_type=row['lesson_type'],
-        )
-        res = lesson_pay(lesson, rates_on(cards, lesson.lesson_date),
-                         personal_by_group.get(lesson.group_id, ()))
+        res = _calculate_lesson(row, cards, personal_by_group)
         values = {
-            'teacher_id': lesson.teacher_id,
+            'teacher_id': row['teacher_id'],
             'total_students': row['total'], 'present_count': row['present'],
             'calc_payment': res.payment, 'calc_penalty': res.penalty,
             'rule_note': res.rule_note,
@@ -208,7 +218,7 @@ def _recalc_lessons(rows, cards, personal_by_group) -> dict:
             continue
         # Ручная правка (§1.9) хранит свои payment/penalty; остальным — расчёт.
         # Проверка до записи teacher_id в current: сравниваем прежнего получателя.
-        values['is_manual'] = _keeps_manual(current, lesson.teacher_id)
+        values['is_manual'] = _keeps_manual(current, row['teacher_id'])
         if not values['is_manual']:
             values['payment'] = res.payment
             values['penalty'] = res.penalty

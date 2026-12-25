@@ -10,13 +10,14 @@ import type { TodayStreamItem } from '../../../lib/types';
  * считается здесь, а не на сервере: сводка кэшируется на 2 минуты и
  * серверный ярлык «идёт урок» протух бы, не успев появиться.
  */
-type StreamState = 'pending' | 'running' | 'unmarked' | 'done';
+type StreamState = 'pending' | 'running' | 'unmarked' | 'done' | 'missed';
 
 const STATE_LABEL: Record<StreamState, string> = {
   pending: 'ожидается',
   running: 'идёт урок',
   unmarked: 'не отмечен',
   done: 'проведено',
+  missed: 'Не был',
 };
 
 // Тон чипа статуса: «не отмечен» — единственный, что требует действия (warn).
@@ -25,6 +26,7 @@ const STATE_TONE: Record<StreamState, string> = {
   running: 'info',
   unmarked: 'warn',
   done: 'ok',
+  missed: '',
 };
 
 // Курс по префиксу кода группы (СИ/ПИ/ВИ/ПГ) — для цветной точки. В данных
@@ -51,6 +53,7 @@ function minutesToHHMM(total: number): string {
 
 function resolveState(it: TodayStreamItem, nowMin: number): StreamState {
   if (it.status === 'done') return 'done';
+  if (it.status === 'missed') return 'missed';
   const start = parseHHMM(it.time);
   // Без времени начала часы бесполезны — верим серверу.
   if (start === null) return it.status === 'overdue' ? 'unmarked' : 'pending';

@@ -43,7 +43,7 @@ def test_fill_digest_is_dm_only_and_has_footer(linked):
     assert len(rows) == 1
     assert rows[0].channel == CHANNEL_DM
     assert rows[0].kind == KIND_FILL_DIGEST
-    assert 'Если уроков не было, сообщите менеджеру или администратору.' in rows[0].text
+    assert 'Пожалуйста, заполните отчёты по этим урокам в кабинете преподавателя.' in rows[0].text
 
 
 @pytest.mark.django_db

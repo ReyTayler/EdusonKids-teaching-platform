@@ -1,48 +1,33 @@
+import './lesson-journal.css';
 import { HelpPopover } from '../../components/ui/HelpPopover';
 import { useState } from 'react';
 import { useParams, Navigate, useNavigate } from 'react-router-dom';
 import { useLessonFull, useLessonMutations } from '../../hooks/useLessons';
-import { usePayrollMutations } from '../../hooks/usePayroll';
+import { useLessonDraft } from './useLessonDraft';
 import { useApiError } from '../../hooks/useApiError';
 import { useToast } from '../../components/ui/Toast';
 import { useAuth } from '../../hooks/useAuth';
 import { canWriteLessons, canSeeLessonPayroll, type Role } from '../../lib/permissions';
-import { DetailShell, type DetailField } from '../../components/detail/DetailShell';
+import { DetailShell, EntityCard, type DetailField } from '../../components/detail/DetailShell';
 import { EntityLink } from '../../components/EntityLink';
 import { PageLoading } from '../../components/ui/Skeleton';
 import { fmtDate, fmtRub } from '../../lib/format';
-import { Checkbox } from '../../components/form/Checkbox';
+import { Save, Check, MoreHorizontal, Wallet, Users, CalendarDays } from 'lucide-react';
 import { NumberInput } from '../../components/form/NumberInput';
-import { StatusBadge } from '../../components/ui/StatusBadge';
+
 import { LESSON_TYPE_LABELS } from '../../lib/labels';
 import type { LessonFull } from '../../lib/types';
 
-/** Чекбокс посещаемости с локальным состоянием: при отказе сервера (например,
- *  «Нельзя снять отметку с последнего пришедшего…») откатывается назад. */
-function AttendanceBox({ present, disabled, onToggle }: {
-  present: boolean; disabled: boolean; onToggle: (v: boolean) => Promise<boolean>;
-}) {
-  const [checked, setChecked] = useState(present);
-  return (
-    <Checkbox
-      checked={checked}
-      disabled={disabled}
-      onChange={(e) => {
-        const v = e.target.checked;
-        setChecked(v);
-        void onToggle(v).then((ok) => { if (!ok) setChecked(!v); });
-      }}
-    />
-  );
-}
-
 export default function LessonDetailPage() {
+  const [confirming, setConfirming] = useState(false);
   const params = useParams();
   const id = Number(params.id);
   const navigate = useNavigate();
-  const { data: lesson, isLoading } = useLessonFull(id);
+  const { data, isLoading } = useLessonFull(id);
   const muts = useLessonMutations();
-  const payrollMuts = usePayrollMutations();
+  const saving = muts.saveJournal.isPending;
+  const draft = useLessonDraft(data, saving);
+  const { lesson } = draft;
   const { toast } = useToast();
   const showError = useApiError();
   const { me } = useAuth();
@@ -78,139 +63,153 @@ export default function LessonDetailPage() {
     } catch (err) { showError(err); }
   };
 
-  // Чекбокс держит своё состояние (AttendanceBox): при отказе сервера (например, «Нельзя снять отметку
-  // с последнего пришедшего…») возвращаем его назад, иначе на экране останется
-  // состояние, которого в базе нет.
-  const toggleAttendance = async (sid: number, present: boolean): Promise<boolean> => {
+  const save = async () => {
+    if (!draft.dirty || saving || draft.invalid || draft.failed || draft.calculating) return;
     try {
-      await muts.toggleAttendance.mutateAsync({ lessonId: lesson.id, studentId: sid, present });
-      toast('Сохранено', 'ok');
-      return true;
+      await muts.saveJournal.mutateAsync({ id, body: draft.body });
+      draft.discard();
+      toast('Урок сохранён', 'ok');
     } catch (err) {
-      showError(err);
-      return false;
-    }
-  };
-
-  const updatePayrollField = async (field: 'payment' | 'penalty', box: HTMLInputElement, current: string | null) => {
-    if (!lesson.payroll) return;
-    // Без изменений ничего не шлём: PATCH сам по себе помечает начисление «вручную».
-    const raw = box.value;
-    if (raw === '' || Number(raw) === Number(current ?? 0)) return;
-    try {
-      await payrollMuts.update.mutateAsync({
-        target: { kind: 'lesson', id: lesson.payroll.id }, body: { [field]: raw },
-      });
-      toast('Сохранено', 'ok');
-    } catch (err) {
-      // Поле неконтролируемое: возвращаем прежнее значение, иначе на экране
-      // останется сумма, которой в базе нет.
-      box.value = String(current ?? 0);
       showError(err);
     }
   };
 
-  const resetPayroll = async () => {
-    if (!lesson.payroll) return;
-    try {
-      await payrollMuts.reset.mutateAsync({ kind: 'lesson', id: lesson.payroll.id });
-      toast('Сумма возвращена к расчётной', 'ok');
-    } catch (err) { showError(err); }
-  };
-
+  const title = `Урок ${fmtDate(lesson.lesson_date)} · ${lesson.group_name || ''}`;
+  const present = lesson.attendance.filter(a => a.present).length;
+  const total = lesson.attendance.length;
+  const rate = total ? present / total * 100 : 0;
+  const mainFields = ['teacher_name', 'group_name', 'lesson_type', 'lesson_duration_minutes'];
   return (
-    <DetailShell<LessonFull>
-      title={`Урок ${fmtDate(lesson.lesson_date)} · ${lesson.group_name || ''}`}
-      subtitle={`№${lesson.lesson_number} · ${lesson.teacher_name || ''}${lesson.lesson_type !== 'regular' ? ' · ' + (LESSON_TYPE_LABELS[lesson.lesson_type] || lesson.lesson_type) : ''}`}
-      row={lesson}
-      fields={fields}
-      cardTitle="Данные урока"
-      onDelete={canWrite ? handleDelete : undefined}
-      deleteLabel="Удалить урок"
-      backTo="/admin/lessons"
-        parentLabel="Уроки"
-    >
-      <div className="detail__section">
-        <h3 className="detail__section-title">Посещаемость</h3>
-        {lesson.attendance.length === 0 ? (
-          <div className="memberships__empty">Нет записей посещаемости</div>
-        ) : (
-          <>
-            <div className="memberships__head">
-              <div>Ученик</div><div>Был</div><div /><div />
-            </div>
-            {lesson.attendance.map((a) => (
-              <div key={a.student_id} className="memberships__row">
-                <div className="memberships__group">
-                  <EntityLink section="students" id={a.student_id} text={a.student_name || `#${a.student_id}`} />
-                </div>
-                <div>
-                  <AttendanceBox
-                    present={a.present}
-                    disabled={!canWrite || a.compensated}
-                    onToggle={(v) => toggleAttendance(a.student_id, v)}
-                  />
-                </div>
-                <div>
-                  {a.compensated && (
-                    <span className="status-badge status-badge--info"
-                      >
-                      Компенсирован <HelpPopover>Пропуск закрыт доп.уроком или сожжён — правка только через раздел «Доп.уроки»</HelpPopover>
-                    </span>
-                  )}
-                </div>
-                <div />
-              </div>
-            ))}
-          </>
+    <DetailShell<LessonFull> title={title} row={lesson} fields={fields} hideCard
+      backTo="/admin/lessons" parentLabel="Уроки"
+      customHero={<header className="lj-title">
+        <div>
+          <h2>{title}</h2>
+          <p>№ {lesson.lesson_number}　·　{lesson.lesson_type !== 'regular' && (LESSON_TYPE_LABELS[lesson.lesson_type] || lesson.lesson_type) + ' · '}{lesson.teacher_name}</p>
+          {draft.dirty && <span className="lj-unsaved" role="status">
+            {saving ? 'Сохраняем…' : 'Есть несохранённые изменения'}
+          </span>}
+        </div>
+        {canWrite && (
+          <div className="lj-controls">
+            {draft.dirty && <button type="button" className="btn-secondary" disabled={saving}
+              onClick={draft.discard}>Отменить изменения</button>}
+            <button type="button" className="journal-save"
+              disabled={!draft.dirty || saving || draft.invalid || draft.failed || draft.calculating}
+              onClick={save}>
+              <Save size={17} aria-hidden="true" /> Сохранить
+            </button>
+            <details className="lj-menu" onToggle={e => { if (!e.currentTarget.open) setConfirming(false); }}
+              onKeyDown={e => { if (e.key === 'Escape') e.currentTarget.open = false; }}
+              onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>
+              <summary aria-label="Действия с уроком"><MoreHorizontal size={18} /></summary>
+              <button type="button" className="delete-btn" disabled={muts.remove.isPending || draft.dirty || saving}
+                onClick={() => confirming ? void handleDelete() : setConfirming(true)}>
+                {confirming ? 'Подтвердить удаление' : 'Удалить урок'}
+              </button>
+            </details>
+          </div>
         )}
-      </div>
-
-      {canSeePayroll && (
-        <div className="detail__section">
-          <h3 className="detail__section-title">Зарплата</h3>
-          {!lesson.payroll ? (
-            <div className="memberships__empty">Зарплата для этого урока не создана</div>
+      </header>}>
+      <div className="lesson-journal">
+        <div className="journal-side">
+          <section className="journal-panel">
+            <h3><CalendarDays />Данные урока</h3>
+            <dl>
+              {mainFields.map(key => {
+                const field = fields.find(f => f.key === key)!;
+                return <div key={key}><dt>{key === 'lesson_duration_minutes' ? 'Длительность' : field.label}</dt>
+                  <dd>{key === 'lesson_duration_minutes' ? (lesson.lesson_duration_minutes ? lesson.lesson_duration_minutes + ' минут' : '—')
+                    : field.cell ? field.cell(lesson) : lesson[key as keyof LessonFull]?.toString()}</dd></div>;
+              })}
+            </dl>
+            <details><summary>Дополнительные данные</summary>
+              <EntityCard row={lesson} collapsible={false} fields={fields.filter(f => !mainFields.includes(f.key))} />
+            </details>
+          </section>
+          {canSeePayroll && (
+            <div className="journal-panel">
+              <h3><Wallet />Зарплата <span className="lj-tag">{lesson.payroll?.is_manual ? "Вручную" : "По ставке"}</span></h3>
+              {!lesson.payroll ? (
+                <div className="memberships__empty">Зарплата для этого урока не создана</div>
+              ) : (
+                <>
+                  <div className="payroll-edit">
+                    <div className="field">
+                      <label htmlFor="payroll-payment">Оплата, ₽</label>
+                      <NumberInput id="payroll-payment" step={0.01} min={0}
+                        value={lesson.payroll.payment} disabled={saving}
+                        onChange={e => draft.setAmount('payment', e.currentTarget.value)} />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="payroll-penalty">Штраф, ₽</label>
+                      <NumberInput id="payroll-penalty" step={0.01} min={0}
+                        value={lesson.payroll.penalty} disabled={saving}
+                        onChange={e => draft.setAmount('penalty', e.currentTarget.value)} />
+                    </div>
+                  </div>
+                  <div className="journal-total" aria-live="polite">
+                    {draft.calculating ? 'Пересчитываем…' : draft.invalid ? 'Проверьте суммы' :
+                      draft.failed ? <>Расчёт недоступен <button type="button" className="btn-secondary"
+                        onClick={draft.retry}>Повторить</button></> :
+                      <>{draft.dirty ? 'Предварительно' : 'К выплате'} <strong>{fmtRub(Number(lesson.payroll.payment) - Number(lesson.payroll.penalty))}</strong></>}
+                  </div>
+                  <div className="payroll-lesson-note">
+                    {lesson.payroll.is_manual && (
+                      <p className="payroll-lesson-note__manual">
+                        {' '}расчёт системы: {fmtRub(lesson.payroll.calc_payment)}
+                        {lesson.payroll.calc_penalty != null && Number(lesson.payroll.calc_penalty) > 0
+                          ? `, штраф ${fmtRub(lesson.payroll.calc_penalty)}` : ''}
+                        {' '}
+                        <button type="button" className="btn-secondary" disabled={saving}
+                          onClick={draft.resetPayroll}>Сбросить к расчёту</button>
+                      </p>
+                    )}
+                    <p className="payroll-note-full">
+                      Как посчитано: {lesson.payroll.rule_note || '—'}
+                    </p>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+        <div className="journal-panel">
+          <h3><Users />Посещаемость <span className="lj-count">{present} из {total}</span></h3>
+          {total === 0 ? (
+            <p>Нет записей посещаемости</p>
           ) : (
             <>
-              <div className="payroll-edit">
-                <div className="field">
-                  <span className="label">Было на уроке</span>
-                  <div>{lesson.payroll.present_count} из {lesson.payroll.total_students}</div>
+              <div className="lj-progress"><div style={{ width: rate + '%' }} /></div>
+              <div className="journal-head"><div>Ученик</div><div>Присутствие</div></div>
+              {lesson.attendance.map((a) => (
+                <div key={a.student_id} className="journal-student">
+                  <span className="lj-avatar">{a.student_name?.trim().charAt(0) || '#'}</span>
+                  <div className="lj-name">
+                    <EntityLink section="students" id={a.student_id} text={a.student_name || `#${a.student_id}`} />
+                  </div>
+                  <button type="button" className={a.present ? 'lj-present' : 'lj-absent'}
+                    aria-pressed={a.present} aria-label={a.student_name + (a.present ? ': был' : ': отсутствовал')}
+                    disabled={!canWrite || a.compensated || saving}
+                    onClick={() => draft.toggle(a.student_id, !a.present)}>
+                    {a.present ? <><Check size={15} /> Был</> : 'Отсутствовал'}
+                  </button>
+                  <div>
+                    {a.compensated && (
+                      <span className="status-badge status-badge--info"
+                        >
+                        Компенсирован <HelpPopover>Пропуск закрыт доп.уроком или сожжён — правка только через раздел «Доп.уроки»</HelpPopover>
+                      </span>
+                    )}
+                  </div>
+
                 </div>
-                <div className="field">
-                  <label htmlFor="payroll-payment">Оплата, ₽</label>
-                  <NumberInput id="payroll-payment" step={0.01} min={0}
-                    key={`pay-${lesson.payroll.payment}`} defaultValue={String(lesson.payroll.payment)}
-                    onBlur={(e) => { void updatePayrollField('payment', e.target, lesson.payroll!.payment); }} />
-                </div>
-                <div className="field">
-                  <label htmlFor="payroll-penalty">Штраф, ₽</label>
-                  <NumberInput id="payroll-penalty" step={0.01} min={0}
-                    key={`pen-${lesson.payroll.penalty}`} defaultValue={String(lesson.payroll.penalty)}
-                    onBlur={(e) => { void updatePayrollField('penalty', e.target, lesson.payroll!.penalty); }} />
-                </div>
-              </div>
-              <div className="payroll-lesson-note">
-                {lesson.payroll.is_manual && (
-                  <p className="payroll-lesson-note__manual">
-                    <StatusBadge tone="muted">вручную</StatusBadge>
-                    {' '}расчёт системы: {fmtRub(lesson.payroll.calc_payment)}
-                    {lesson.payroll.calc_penalty != null && Number(lesson.payroll.calc_penalty) > 0
-                      ? `, штраф ${fmtRub(lesson.payroll.calc_penalty)}` : ''}
-                    {' '}
-                    <button type="button" className="btn-secondary" disabled={payrollMuts.reset.isPending}
-                      onClick={() => { void resetPayroll(); }}>Сбросить к расчёту</button>
-                  </p>
-                )}
-                <p className="payroll-note-full">
-                  Как посчитано: {lesson.payroll.rule_note || '—'}
-                </p>
-              </div>
+              ))}
             </>
           )}
         </div>
-      )}
+
+      </div>
     </DetailShell>
   );
 }

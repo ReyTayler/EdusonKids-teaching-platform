@@ -13,6 +13,7 @@ from django.core.validators import URLValidator
 from rest_framework import serializers
 
 from apps.core.fields import DateStringField
+from apps.scheduling.missed_serializers import ExpectedLessonSerializer
 from apps.directions.models import Direction
 from apps.feedback.serializers import LessonFeedbackInputSerializer
 from apps.payroll.models import Payroll
@@ -90,6 +91,7 @@ class SubmitLessonSerializer(serializers.Serializer):
     # id доступа не даёт. Необязателен: вход «Мои уроки» занятия не знает, там
     # позиция резолвится по дате.
     plannedLessonId = serializers.IntegerField(min_value=1, required=False)
+    expected = ExpectedLessonSerializer(required=False)
     feedback = LessonFeedbackInputSerializer(
         error_messages={'required': 'Заполните обратную связь по уроку.',
                         'null': 'Заполните обратную связь по уроку.'},

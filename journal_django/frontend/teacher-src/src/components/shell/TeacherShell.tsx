@@ -14,6 +14,12 @@ const NAV_ICONS: Record<string, ReactElement> = {
       <line x1="3" y1="10" x2="21" y2="10" />
     </svg>
   ),
+  reports: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="5" y="3" width="14" height="18" rx="2" />
+      <path d="m8 9 1.5 1.5L12 8m2 2h2m-8 5 1.5 1.5L12 14m2 2h2" />
+    </svg>
+  ),
   schedule: (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
       <circle cx="12" cy="12" r="9.5" />
@@ -61,6 +67,7 @@ const NAV_ICONS: Record<string, ReactElement> = {
 
 const SECTIONS = [
   { key: 'calendar', label: 'Календарь', path: '/calendar' },
+  { key: 'reports', label: 'Отчёты', path: '/reports' },
   { key: 'schedule', label: 'График работы', path: '/schedule' },
   { key: 'groups', label: 'Мои группы', path: '/groups' },
   { key: 'lessons', label: 'Мои уроки', path: '/lessons' },

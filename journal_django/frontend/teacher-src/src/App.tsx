@@ -16,6 +16,7 @@ const KnowledgeLibraryPage = lazy(() => import('./pages/knowledge/KnowledgeLibra
 const KnowledgeDocumentPage = lazy(() => import('./pages/knowledge/KnowledgeDocumentPage'));
 const MethodicsPage = lazy(() => import('./pages/methodics/MethodicsPage'));
 const SchedulePage = lazy(() => import('./pages/schedule/SchedulePage'));
+const ReportPage = lazy(() => import('./pages/report/ReportPage'));
 
 // basename роутера = Vite base ('/teacher/' в финале, '/teacher-next/' в preview).
 // Маршруты/ссылки — ОТНОСИТЕЛЬНЫЕ (без префикса), чтобы один код работал под обоими
@@ -27,6 +28,7 @@ const router = createBrowserRouter(createRoutesFromElements(<>
           <Route element={<TeacherShell />}>
             <Route path="/" element={<Navigate to="/calendar" replace />} />
             <Route path="/calendar" element={<CalendarPage />} />
+            <Route path="/reports" element={<Lazy><ReportPage /></Lazy>} />
             <Route path="/schedule" element={<Lazy><SchedulePage /></Lazy>} />
             <Route path="/groups" element={<GroupsPage />} />
             <Route path="/groups/:group" element={<GroupDetailPage />} />

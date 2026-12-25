@@ -75,7 +75,9 @@ export default function GroupPlanTable({ groupId }: { groupId: number }) {
     },
     {
       key: 'status', label: 'Статус', width: 160, sortable: false,
-      cell: (r) => <StatusPill status={r.status} label={STATUS_LABEL[r.status]} />,
+      cell: (r) => r.report_waiting
+        ? <StatusPill status="missed" label="Не проведён" />
+        : <StatusPill status={r.status} label={STATUS_LABEL[r.status]} />,
     },
     {
       key: 'record_url', label: 'Запись', sortable: false,

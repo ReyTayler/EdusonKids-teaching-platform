@@ -86,6 +86,10 @@ students/0016). «Статус» — стадия последней сделк�
 | Метод | Путь | Назначение |
 |-------|------|------------|
 | GET | `/api/admin/lessons?filter[group_id]=&filter[date_from]=` | Paginated |
+| GET | `/api/admin/lessons?include_missed=1` | Пагинированная история исходов. `outcome` — `held`, `missed` или `burned`, фильтр `filter[outcome]`. Для `missed` поля даты и номера относятся к исходной встрече, `id` — ID встречи, `report_state` — решение. В истории `present_count` и `expected_count` берутся из ведомости. Для `missed` это 0 и число активных учеников группы при подаче сигнала, для индивидуального назначения — 0 из 1 (для старых сигналов `null`). |
+| GET | `/api/extra-reports/:id` | Преподаватель: состояние отработки или занятия сверх курса, снимок назначения и ожидание решения. |
+| POST | `/api/extra-reports/:id` | Сигнал «Не был». В `expected` передаётся снимок `lesson` из GET. Повтор того же запроса возвращает открытый сигнал. |
+| POST | `/api/admin/dashboard/missed-lessons/:id/resolve` | Для отработки: `move`, `burn`, `withdraw`. Для доп.урока сверх курса: `move`, `cancel`, `withdraw`. Для обоих требуется `note`, для переноса также `new_date` и `new_time` (МСК). Решения по курсу используют прежний справочник отмен. |
 | GET | `/api/admin/lessons/:id` | Полный урок + attendance + payroll |
 | POST | `/api/admin/lessons` | Создать (attendance; зарплату считает движок; без присутствующих → 400) |
 | PATCH | `/api/admin/lessons/:id` | Дата/тип/url |

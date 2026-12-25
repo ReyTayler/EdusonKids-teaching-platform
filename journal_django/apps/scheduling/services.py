@@ -64,6 +64,7 @@ def _planned_occurrence_dict(
     """
     is_half = r['lesson_duration_minutes'] == 45
     status = _planned_status(r, now_msk)
+    report_waiting = bool(r.get('report_waiting')) and status not in (DONE, CANCELLED)
     sub_id = r.get('substitute_teacher_id')
     content_teacher_id = r['teacher_id']
     group_teacher_id = r['group_teacher_id']
@@ -102,7 +103,8 @@ def _planned_occurrence_dict(
         'isHalf': is_half,
         'isExtra': r['seq'] is None,
         'status': status,
-        'label': _planned_label(status),
+        'label': 'Не был' if report_waiting else _planned_label(status),
+        'reportWaiting': report_waiting,
         'movedFrom': _iso(r['moved_from_date']),
         'movedTo': None,
         'students': students,
@@ -131,13 +133,14 @@ def _extra_lesson_occurrence_dict(r: dict, now_msk: datetime.datetime) -> dict:
     форма). extraLessonId — дискриминатор для фронта (WeekGrid красит красным,
     OccurrenceMenu подставляет «Провести доп.урок» вместо «Отметить урок»)."""
     status = _extra_lesson_status(r['status'], r['scheduled_date'], r['scheduled_time'], now_msk)
-    label = f"Доп.урок · {r['missed_lesson_group_name']}"
+    kind_label = {'makeup': 'Отработка', 'extra': 'Сверх курса'}.get(r.get('kind'), 'Доп.урок')
+    label = f"{kind_label} · {r['missed_lesson_group_name']}"
+    if r['student_names']:
+        label += f" · {', '.join(r['student_names'])}"
     return {
         'group': label,
         'groupId': None,
-        # Не позиция курса: у карточки доп.урока своя сущность (extraLessonId ниже)
-        # и свой путь отметки — ExtraLessonRecordModal → /api/extra-lessons/:id/record,
-        # не submitLesson. Явный None, чтобы id доп.урока не приняли за позицию плана.
+        # У назначения собственный идентификатор и отдельный отчёт.
         'id': None,
         'groupDisplay': label,
         'teacher': r['teacher_name'],
@@ -161,8 +164,10 @@ def _extra_lesson_occurrence_dict(r: dict, now_msk: datetime.datetime) -> dict:
         'isHalf': False,
         'isExtra': False,
         'extraLessonId': r['id'],
+        'extraKind': r.get('kind'),
+        'reportWaiting': bool(r.get('report_waiting')),
         'status': status,
-        'label': _planned_label(status),
+        'label': 'Не был' if r.get('report_waiting') else _planned_label(status),
         'movedFrom': None,
         'movedTo': None,
         'students': [{'name': n} for n in r['student_names']],
@@ -472,6 +477,11 @@ def reschedule(group_id: int, lesson_id: int, data: dict, request) -> dict | Non
     """
     new_teacher_id = data.get('new_teacher_id')
     with transaction.atomic():
+        from apps.scheduling.missed_lessons import lock_reporting_group, require_queue_if_reported
+        if repository.get_plan_lesson(group_id, lesson_id) is None:
+            return None
+        lock_reporting_group(group_id)
+        require_queue_if_reported(group_id, lesson_id)
         # Состояние ДО мутации: строка сейчас переедет, и старых даты и времени
         # («было») в ней уже не останется — moved_from_date перетирается своим же.
         before = repository.notification_context(lesson_id)
@@ -560,7 +570,9 @@ def preview_permanent_change(group_id: int, from_seq: int, effective_from) -> li
         group_id, date_from=_to_date(effective_from), from_seq=from_seq)
 
 
-def cancel(group_id: int, lesson_id: int, data: dict, request) -> list[dict] | None:
+@transaction.atomic
+def cancel(group_id: int, lesson_id: int, data: dict, request, *,
+           resolving_missed: bool = False) -> list[dict] | None:
     """Отмена с причиной (перенос отменённого урока в конец курса или на указанную
     дату + перенумерация + запись LessonCancellation). from_date выводится из даты
     занятия lid.
@@ -576,6 +588,10 @@ def cancel(group_id: int, lesson_id: int, data: dict, request) -> list[dict] | N
     anchor = repository.get_plan_lesson(group_id, lesson_id)
     if anchor is None:
         return None
+    if not resolving_missed:
+        from apps.scheduling.missed_lessons import lock_reporting_group, require_queue_if_reported
+        lock_reporting_group(group_id)
+        require_queue_if_reported(group_id, lesson_id)
     if anchor['seq'] is None:
         raise ValueError('Отмена доступна только для курсового занятия (не доп. занятия).')
     if anchor['status'] in (CANCELLED, DONE):
@@ -601,7 +617,8 @@ def cancel(group_id: int, lesson_id: int, data: dict, request) -> list[dict] | N
         # Дату, время и эффективного преподавателя маркера cancel_lesson берёт
         # из строки под локом курса, а не из anchor, прочитанного без лока.
         plan = repository.cancel_lesson(group_id, lesson_id=lesson_id, record=draft,
-                                        move_to=move_to)
+                                        move_to=move_to,
+                                        end_after=msk_now().date() if resolving_missed else None)
         if move_to is None:
             _notify_cancelled(notify_row, course_end=_course_end_date(plan))
         else:

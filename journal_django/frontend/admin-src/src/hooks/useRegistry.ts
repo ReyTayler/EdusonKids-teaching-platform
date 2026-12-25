@@ -8,6 +8,7 @@ export function useRegistrySummary() {
     queryKey: ['registry', 'summary'],
     queryFn: () => api<RegistrySummary>('GET', '/api/admin/registry/summary'),
     staleTime: 30_000,
+    refetchInterval: 30_000,
   });
 }
 

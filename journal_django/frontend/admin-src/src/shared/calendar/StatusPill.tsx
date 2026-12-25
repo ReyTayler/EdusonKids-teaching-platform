@@ -9,7 +9,9 @@
  * ре-экспортирует отсюда (используется MyLessonsPage/ReportPage — статусы
  * /api/report/lessons, календарём не являются).
  */
-export type AnyStatus = 'done' | 'pending' | 'overdue' | 'notime' | 'cancelled' | 'moved';
+import { X } from 'lucide-react';
+
+export type AnyStatus = 'done' | 'pending' | 'overdue' | 'notime' | 'cancelled' | 'moved' | 'missed';
 
 const LABEL: Record<AnyStatus, string> = {
   done: 'Заполнено',
@@ -18,13 +20,20 @@ const LABEL: Record<AnyStatus, string> = {
   notime: 'Без времени',
   cancelled: 'Отменён',
   moved: 'Перенесён',
+  missed: 'Не был',
 };
 
 export function StatusPill({ status, label }: { status: AnyStatus; label?: string }) {
   return (
     <span className={`st st--${status}`}>
-      <span className="st-dot" />
+      {status === 'missed' ? <X size={12} aria-hidden /> : <span className="st-dot" />}
       {label ?? LABEL[status]}
     </span>
   );
+}
+
+export function MissedMark() {
+  return <span className="cal-missed-mark" title="Не был" role="img" aria-label="Не был">
+    <X size={12} aria-hidden />
+  </span>;
 }

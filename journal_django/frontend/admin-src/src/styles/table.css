@@ -1,7 +1,4 @@
-/* ── TABLE — table.tbl Eduson ──
-   Панель таблицы — .panel: белая поверхность, рамка 1px --line, радиус 8, без
-   тени. Заголовки колонок 11px/500 UPPERCASE --text3 .04em; ячейка 13px,
-   9×10; разделители строк — линии; зебры нет; hover строки — фон страницы. */
+/* Общие стили таблиц и списков Eduson */
 .table-panel {
   background: var(--bg2);
   border: 1px solid var(--line);
@@ -109,21 +106,42 @@ thead th.col-actions {
      right отсюда) и обязана лежать выше обычных липких ячеек, иначе первая
      строка тела проезжает поверх неё. */
   z-index: calc(var(--z-sticky) + 1);
-  box-shadow: inset 1px 0 0 var(--line);
-}
-tbody td.col-actions {
-  background: var(--bg2);
-  box-shadow: inset 1px 0 0 var(--line);
-}
-tbody tr:hover td.col-actions { background: var(--bg); }
 
-/* Кнопка перехода в карточку сущности: «Открыть ›» — .btn.sm Eduson (общие
-   правила кнопок — в components.css): белая с рамкой --line-2, hover — рамка
-   --text3. Заливка по наведению строки убрана: пятьдесят чёрных плашек в
-   колонке перетягивали внимание с данных. */
-.btn-open { gap: 6px; }
+}
+/* Непрозрачный фон закреплённой ячейки повторяет цвет строки. */
+tbody td.col-actions { background-color: var(--bg2); }
+.data-table thead tr:first-child th {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--text);
+  background: var(--bg);
+}
+.data-table tbody { font-variant-numeric: tabular-nums; }
+.data-table tbody tr:where(:not(.row--danger)) { background-color: var(--bg2); }
+.data-table tbody tr:where(:nth-child(even):not(.row--danger)) {
+  background-color: color-mix(in srgb, var(--bg) 55%, var(--bg2));
+}
+.data-table tbody tr:not(.row--danger):is(:hover, :focus-visible) {
+  background-color: color-mix(in srgb, var(--info) 8%, var(--bg2));
+}
+.data-table tbody tr > td.col-actions { background-color: inherit; }
+
+.btn-open {
+  gap: var(--space-2);
+  background: var(--info-bg);
+  color: var(--info);
+  border-color: transparent;
+  font-weight: 600;
+}
+.btn-open:is(:hover, :focus-visible) {
+  background: var(--info);
+  color: var(--bg2);
+  border-color: var(--info);
+}
 .btn-open svg { flex-shrink: 0; }
-/* На телефоне подпись уходит, остаётся шеврон: липкая колонка с текстом
+/* На телефоне подпись уходит, остаётся стрелка: липкая колонка с текстом
    «Открыть» съедала около четверти ширины экрана — на 390px это те самые
    колонки с данными, ради которых в таблицу и заходят. Доступное имя ссылки
    держится через aria-label (см. RowOpenButton). */

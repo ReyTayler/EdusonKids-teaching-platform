@@ -173,3 +173,27 @@ class LessonReadSerializer(serializers.Serializer):
     group_name = serializers.CharField(required=False)
     teacher_name = serializers.CharField(required=False)
     original_teacher_name = serializers.CharField(allow_null=True, required=False)
+
+
+class JournalMarkSerializer(serializers.Serializer):
+    student_id = serializers.IntegerField(min_value=1)
+    present = serializers.BooleanField()
+
+
+class JournalSaveSerializer(serializers.Serializer):
+    version = serializers.CharField(max_length=64)
+    attendance = JournalMarkSerializer(many=True, required=False, default=list)
+    reset = serializers.BooleanField(default=False)
+    payroll = serializers.DictField(required=False)
+
+    def validate_payroll(self, value):
+        from apps.payroll.serializers import PayrollUpdateSerializer
+
+        amounts = PayrollUpdateSerializer(data=value)
+        amounts.is_valid(raise_exception=True)
+        return amounts.validated_data
+
+    def validate_attendance(self, marks):
+        if len({m['student_id'] for m in marks}) != len(marks):
+            raise serializers.ValidationError('Ученик указан дважды.')
+        return marks

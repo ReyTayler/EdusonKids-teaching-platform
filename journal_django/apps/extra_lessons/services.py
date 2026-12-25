@@ -11,13 +11,14 @@ from typing import Optional
 
 from django.db import IntegrityError, transaction
 
+from apps.core.exceptions import Conflict
 from apps.extra_lessons import repository
 from apps.extra_lessons.exceptions import (
     AbsentStudentNotRecordable, DuplicateAssignment, GroupNotFound,
     MembershipHasScheduledMakeups, MissedLessonNotFound, NotTeachersAssignment,
     StudentNotAbsent, StudentNotInGroup, StudentWasPresent,
 )
-from apps.extra_lessons.models import BURNED, EXTRA, MAKEUP_DONE, MAKEUP_SCHEDULED, PENDING
+from apps.extra_lessons.models import AbsenceResolution, BURNED, EXTRA, MAKEUP_DONE, MAKEUP_SCHEDULED, PENDING
 from apps.groups.models import Group
 from apps.lessons import repository as lessons_repository
 from apps.lessons.exceptions import AttendanceCompensatedElsewhere, AttendanceHasScheduledMakeup
@@ -109,10 +110,7 @@ def _notify_makeup(resolution_id: int, kind: str) -> None:
         text = notif_messages.makeup_cancelled(**common)
     else:  # pragma: no cover — защита от опечатки в вызове
         raise ValueError(f'Неизвестный тип уведомления о доп.уроке: {kind}')
-    # KIND_MAKEUP_CHANGED здесь не строится сознательно: переносить уже
-    # назначенный доп.урок раздел пока не умеет (эндпоинта нет — см. urls.py),
-    # отмена и новое назначение дают два честных сообщения.
-
+    # При переносе два сообщения с разными датами: снимаем старый слот и назначаем новый.
     notif_services.notify_teacher(
         kind=kind,
         teacher_id=row['assigned_teacher_id'],
@@ -338,7 +336,39 @@ def _assign_extra_beyond_course(group_id, student_ids, teacher_id, scheduled_dat
     return {'created': len(resolution_ids), 'resolution_ids': resolution_ids, 'kind': 'extra'}
 
 
-def cancel_assignment(resolution_id: int, request) -> Optional[dict]:
+def _require_no_report(resolution_id):
+    from apps.scheduling.missed_lessons import open_reports
+
+    if open_reports(include_extra=True).filter(assignment_id=resolution_id).exists():
+        raise Conflict('По этому занятию уже есть сигнал. Сначала обработайте его в дашборде.',
+                       code='missed_report_pending')
+
+
+def move_assignment(row, day, at):
+    """Перенос под блокировкой назначения, без смены ученика и исходного пропуска."""
+    # Один преподаватель может вести несколько учеников одновременно.
+    # У самого ученика не должно быть пересекающихся назначений.
+    at_start = datetime.datetime.combine(day, at)
+    if not row.duration_minutes:
+        raise ValueError('В назначении отсутствует длительность занятия.')
+    at_end = at_start + datetime.timedelta(minutes=row.duration_minutes)
+    Student.objects.select_for_update(no_key=True).only('id').get(pk=row.student_id)
+    peers = AbsenceResolution.objects.filter(
+        student_id=row.student_id, status=MAKEUP_SCHEDULED,
+        scheduled_date__range=(day - datetime.timedelta(days=1), at_end.date()),
+        scheduled_time__isnull=False,
+    ).exclude(pk=row.pk).values_list('scheduled_date', 'scheduled_time', 'duration_minutes')
+    for other_day, other_time, minutes in peers:
+        start = datetime.datetime.combine(other_day, other_time)
+        if start < at_end and start + datetime.timedelta(minutes=minutes or 0) > at_start:
+            raise ValueError('У ученика уже есть доп.урок в это время.')
+    _notify_cancelled(row.pk)
+    row.scheduled_date, row.scheduled_time = day, at
+    row.save(update_fields=['scheduled_date', 'scheduled_time'])
+    _notify_assigned(row.pk)
+
+
+def cancel_assignment(resolution_id: int, request, *, resolving_report=False) -> Optional[dict]:
     """Отмена назначенного доп.урока: makeup_scheduled → pending (пропуск снова
     ждёт решения). None → нет резолюции (404). ValueError → не makeup_scheduled
     (view → 409)."""
@@ -352,6 +382,11 @@ def cancel_assignment(resolution_id: int, request) -> Optional[dict]:
     # ставится ДО изменения статуса: back_to_pending/delete_resolution стирают
     # преподавателя, дату и время, из которых собирается текст.
     with transaction.atomic():
+        locked = repository.lock_for_record(resolution_id)
+        if not locked or locked['status'] != MAKEUP_SCHEDULED:
+            raise ValueError('Назначение уже изменилось.')
+        if not resolving_report:
+            _require_no_report(resolution_id)
         _notify_cancelled(resolution_id)
         if full['kind'] == EXTRA:
             # Доп.урок сверх курса не имеет pending-пропуска — отмена = удаление назначения.
@@ -377,6 +412,8 @@ def record(
     present: bool,
     record_url: Optional[str],
     request,
+    expected_date: Optional[datetime.date] = None,
+    expected_time: Optional[datetime.time] = None,
 ) -> Optional[dict]:
     """
     Фиксация проведения доп.урока для ОДНОЙ резолюции (один ученик). Атомарно:
@@ -412,9 +449,7 @@ def record(
     if full['status'] != MAKEUP_SCHEDULED:
         raise ValueError('Доп.урок можно провести только из статуса «назначен».')
 
-    # Блокер «пустого» доп.урока: запись = «занятие проведено, ученик был».
-    # Неявку не фиксируем present=false (это закрыло бы резолюцию как проведённую
-    # без присутствия) — её оформляют «Отменой» назначения (см. cancel_assignment).
+    # Неявку обрабатывают через сигнал. Факт создаётся только с присутствием.
     if not present:
         raise AbsentStudentNotRecordable()
 
@@ -429,8 +464,12 @@ def record(
             return None
         if locked['assigned_teacher_id'] != teacher_id:
             raise NotTeachersAssignment('Это назначение принадлежит другому преподавателю.')
+        _require_no_report(resolution_id)
         if locked['status'] != MAKEUP_SCHEDULED:
-            raise ValueError('Доп.урок можно провести только из статуса «назначен».')
+            raise ValueError('Назначение уже закрыто.')
+        if ((expected_date and locked['scheduled_date'] != expected_date) or
+                (expected_time and locked['scheduled_time'] != expected_time)):
+            raise Conflict('Встреча перенесена. Обновите календарь.', code='assignment_changed')
 
         # Параметры факта различаются по типу резолюции: makeup наследует
         # позицию/длительность/группу от ПРОПУЩЕННОГО урока; extra (сверх курса,
@@ -773,6 +812,10 @@ def drop_extra_for_present_students(lesson_id, present_student_ids) -> int:
     with transaction.atomic():
         ids = repository.find_open_extra_for_lesson(lesson_id, present_student_ids)
         for rid in ids:
+            locked = repository.lock_for_record(rid)
+            if not locked or locked['status'] != MAKEUP_SCHEDULED:
+                continue
+            _require_no_report(rid)
             _notify_cancelled(rid)
             repository.delete_resolution(rid)
     return len(ids)

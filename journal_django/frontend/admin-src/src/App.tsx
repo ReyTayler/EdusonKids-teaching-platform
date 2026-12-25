@@ -18,6 +18,7 @@ import StudentDetailPage from './pages/students/StudentDetailPage';
 import GroupDetailPage from './pages/groups/GroupDetailPage';
 import TeacherDetailPage from './pages/teachers/TeacherDetailPage';
 import DirectionDetailPage from './pages/directions/DirectionDetailPage';
+import MissedLessonDetailPage from './pages/lessons/MissedLessonDetailPage';
 import LessonDetailPage from './pages/lessons/LessonDetailPage';
 import AdminCalendarPage from './pages/calendar/AdminCalendarPage';
 import DashboardPage from './pages/dashboard/DashboardPage';
@@ -60,6 +61,7 @@ const router = createBrowserRouter(createRoutesFromElements(<>
             <Route path="/admin/directions/:id" element={<DirectionDetailPage />} />
 
             <Route path="/admin/lessons" element={<LessonsListPage />} />
+            <Route path="/admin/lessons/missed/:id" element={<MissedLessonDetailPage />} />
             <Route path="/admin/lessons/:id" element={<LessonDetailPage />} />
             <Route path="/admin/extra-lessons" element={<RequireRole roles={['manager','admin','superadmin']}><ExtraLessonsListPage /></RequireRole>} />
 

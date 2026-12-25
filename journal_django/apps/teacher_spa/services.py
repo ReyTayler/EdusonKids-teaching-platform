@@ -10,10 +10,13 @@ TeacherSpaService — бизнес-логика teacher SPA.
 from __future__ import annotations
 
 import logging
+from datetime import date as calendar_date, time
 from typing import Optional
 
+from django.db import transaction
+
 from apps.accounts.repository import get_by_id_with_teacher
-from apps.core.utils.dates import msk_today
+from apps.core.utils.dates import msk_now, msk_today
 from apps.lessons.exceptions import (
     LessonAlreadyRecorded, LessonWithoutPresentStudents, RecordUrlRequired,
     UnpaidAttendanceBlocked,
@@ -21,6 +24,8 @@ from apps.lessons.exceptions import (
 from apps.lessons.record_url_rule import load_rule
 from apps.lessons.services import record_lesson
 from apps.scheduling import repository as scheduling_repository
+from apps.scheduling import missed_lessons
+from apps.scheduling.models import PlannedLesson
 from apps.teacher_spa import repository
 
 
@@ -144,6 +149,7 @@ def get_group_progress(account_id: int, group_name: str) -> dict:
     return data
 
 
+@transaction.atomic
 def submit_lesson(account_id: int, validated: dict) -> dict:
     """
     Порт POST /api/submitLesson из routes/teacher.js (lines 38-139).
@@ -224,6 +230,28 @@ def submit_lesson(account_id: int, validated: dict) -> dict:
         return {'_error': 'Занятие этой группы вам не назначено', '_status': 403}
     original_teacher_id = ids['group_owner_id'] if is_substitution else None
 
+    missed_lessons.lock_reporting_group(ids['group_id'])
+    if is_substitution and not repository.has_assigned_planned_lesson(
+        ids['group_id'], date, lesson_teacher_id,
+    ):
+        return {'_error': 'Занятие этой группы вам не назначено', '_status': 403}
+    position = _resolve_course_position(ids['group_id'], date, validated.get('plannedLessonId'))
+    lesson = PlannedLesson.objects.filter(pk=position['id']).first() if position else None
+    expected = validated.get('expected')
+    if expected is not None:
+        target = lesson if lesson and lesson.id == validated.get('plannedLessonId') else None
+        missed_lessons.check_snapshot(target, expected)
+        if missed_lessons.effective_teacher(target) != lesson_teacher_id:
+            return {'_error': 'Занятие вам не назначено', '_status': 403}
+        now = msk_now()
+        if missed_lessons.slot(target) > (now.date(), now.time()):
+            return {'success': False, 'error': 'Занятие ещё не наступило.'}
+    day = calendar_date.fromisoformat(date)
+    missed_lessons.require_clear(
+        ids['group_id'], day, lesson.scheduled_time if lesson else time.max,
+        include_unfilled=expected is not None,
+    )
+
     # Ссылка на запись: обязательна ли — правило школы с исключениями по группе и
     # по ЗАПИСЫВАЮЩЕМУ преподавателю (заменяющему при замене; спека 2026-11-16).
     # Здесь, а не в сериализаторе: только теперь известны группа и преподаватель.
@@ -239,7 +267,7 @@ def submit_lesson(account_id: int, validated: dict) -> dict:
     # съедает плановую строку того раннего дня — link_facts матчит по номеру, а
     # номер берётся из прогресса учеников — план и факт разъезжаются МЕЖДУ ДНЯМИ.
     # По датам, не по часам: два занятия одного дня друг друга не блокируют.
-    if scheduling_repository.has_unfilled_before(ids['group_id'], date):
+    if expected is None and scheduling_repository.has_unfilled_before(ids['group_id'], date):
         return {'success': False, 'error': UNFILLED_LESSONS_BLOCKED}
 
     # 4. lesson_number — из ПОЗИЦИИ КУРСА (planned_lessons), а не из прогресса учеников.
@@ -259,9 +287,6 @@ def submit_lesson(account_id: int, validated: dict) -> dict:
     is_half = ids['lesson_duration_minutes'] == 45
     step = 0.5 if is_half else 1
 
-    position = _resolve_course_position(
-        ids['group_id'], date, validated.get('plannedLessonId'),
-    )
     if position is not None:
         # Занятая позиция = урок за это занятие уже записан. Проверяем ЗДЕСЬ ради
         # внятного отказа без открытия транзакции; авторитетно то же самое решает
@@ -288,6 +313,11 @@ def submit_lesson(account_id: int, validated: dict) -> dict:
     #    только когда оно однозначно в группе, иначе — отказ до записи.
     stud_rows = repository.resolve_students(ids['group_id'])
     by_id = {r['student_id']: r for r in stud_rows}
+    if expected is not None and {student.get('id') for student in students} != set(by_id):
+        raise missed_lessons.ReportConflict(
+            'Состав группы изменился. Проверьте список учеников и подтвердите отчёт ещё раз.',
+            code='lesson_roster_changed',
+        )
     by_name: dict[str, list[dict]] = {}
     for r in stud_rows:
         by_name.setdefault(r['full_name'], []).append(r)

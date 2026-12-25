@@ -17,6 +17,7 @@ from typing import Optional
 
 from rest_framework import status
 from rest_framework.exceptions import (
+    APIException,
     AuthenticationFailed,
     NotAuthenticated,
     NotFound,
@@ -25,6 +26,13 @@ from rest_framework.exceptions import (
 )
 from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_default_handler
+
+
+class Conflict(APIException):
+    status_code = 409
+
+    def __init__(self, message, *, code, **details):
+        self.detail = {'error': message, 'code': code, **details}
 
 
 def custom_exception_handler(exc, context) -> Optional[Response]:
@@ -77,6 +85,9 @@ def custom_exception_handler(exc, context) -> Optional[Response]:
             {'error': 'Not found'},
             status=status.HTTP_404_NOT_FOUND,
         )
+
+    if isinstance(exc, Conflict):
+        return response
 
     # Generic HttpException — wrap detail in error key
     detail = _extract_detail(exc)

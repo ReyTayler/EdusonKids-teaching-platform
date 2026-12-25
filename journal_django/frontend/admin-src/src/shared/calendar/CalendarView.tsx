@@ -361,6 +361,7 @@ export function CalendarView({
     const students = new Set<string>();
     let done = 0, overdue = 0, pending = 0, todayCount = 0;
     for (const occ of kpiLessons) {
+      if (occ.reportWaiting) continue;
       if (occ.status === 'done') done++;
       else if (occ.status === 'overdue') overdue++;
       else if (occ.status === 'pending') pending++;
@@ -466,10 +467,10 @@ export function CalendarView({
           {effectiveView === 'week' && byTeacher
             ? <TeacherWeekGrid monday={monday} occurrences={timedLessons} teachers={teachers!} today={today} onSelect={handleSelect} resolveColor={colorOf} renderTeacher={renderTeacher} availabilityByTeacher={availabilityByTeacher} dataReady={dataReady && (!dataWindow || (dataWindow.from <= isoDate(monday) && dataWindow.to >= isoDate(addDays(monday, 6))))} />
             : effectiveView === 'week'
-            ? <WeekGrid monday={monday} occurrences={timedLessons} today={today} onSelect={handleSelect} resolveColor={colorOf} availability={availability} />
+            ? <WeekGrid showReport={role === 'teacher' || role === 'admin'} lessonCards={role === 'teacher' || role === 'admin'} monday={monday} occurrences={timedLessons} today={today} onSelect={handleSelect} resolveColor={colorOf} availability={availability} />
             : effectiveView === 'month'
-            ? <MonthGrid monthAnchor={monthAnchor} lessonsByDate={monthLessonsByDate} today={today} onSelect={handleSelect} resolveColor={colorOf} />
-            : <DayList monday={monday} occurrences={lessons} today={today} onSelect={handleSelect} resolveColor={colorOf} />}
+            ? <MonthGrid teacherView={role === 'teacher'} monthAnchor={monthAnchor} lessonsByDate={monthLessonsByDate} today={today} onSelect={handleSelect} resolveColor={colorOf} />
+            : <DayList showReport={role === 'teacher'} adminView={role === 'admin'} monday={monday} occurrences={lessons} today={today} onSelect={handleSelect} resolveColor={colorOf} />}
 
           {effectiveView === 'week' && noTimeLessons.length > 0 && (
             <div className="notime-sec">

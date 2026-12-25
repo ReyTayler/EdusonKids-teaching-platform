@@ -30,6 +30,9 @@ from apps.lessons.exceptions import (
     CoursePositionVanished, LessonAlreadyRecorded, RecordUrlRequired,
 )
 from apps.lessons.models import Lesson, LessonAttendance
+from apps.scheduling import missed_lessons
+from apps.scheduling.missed_serializers import ExtraReportInputSerializer, MissedLessonInputSerializer
+from apps.scheduling import extra_reports
 from apps.teacher_spa import services
 from apps.teacher_spa.serializers import MyLessonSerializer, SubmitLessonSerializer
 
@@ -104,6 +107,23 @@ class SubmitLessonView(APIView):
                 status=result['_status'],
             )
         return Response(result)
+
+
+class LessonReportStatusView(APIView):
+    permission_classes = [IsTeacher]
+
+    def get(self, request: Request, pk: int) -> Response:
+        return Response(missed_lessons.teacher_report_status(pk, request.user.teacher_id))
+
+
+class MissedLessonReportView(APIView):
+    permission_classes = [IsTeacher]
+
+    def post(self, request: Request, pk: int) -> Response:
+        serializer = MissedLessonInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        report = missed_lessons.submit_missed(pk, request.user, serializer.validated_data)
+        return Response({'id': report.pk, 'state': report.state})
 
 
 class RefreshDataView(APIView):
@@ -217,3 +237,16 @@ class GroupDirectionsView(APIView):
             for r in rows
         }
         return Response({'groups': groups})
+
+
+class ExtraLessonReportView(APIView):
+    permission_classes = [IsTeacher]
+
+    def get(self, request, pk):
+        return Response(extra_reports.extra_status(pk, request.user.teacher_id))
+
+    def post(self, request, pk):
+        serializer = ExtraReportInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        report = extra_reports.submit_extra(pk, request.user, serializer.validated_data)
+        return Response({'id': report.pk, 'state': report.state})

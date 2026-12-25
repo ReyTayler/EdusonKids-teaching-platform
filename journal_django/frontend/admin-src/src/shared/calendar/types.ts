@@ -74,6 +74,7 @@ export interface Occurrence {
    */
   extraLessonId?: number | null;
   status: OccStatus;
+  reportWaiting?: boolean;
   label: string;         // готовая подпись (напр. «Перенесён на 10.06»)
   movedFrom: string | null; // 'YYYY-MM-DD'
   movedTo: string | null;   // 'YYYY-MM-DD'

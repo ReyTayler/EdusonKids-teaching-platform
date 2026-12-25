@@ -16,5 +16,7 @@ export function useCalendar(from: string, to: string) {
     queryFn: () => api<CalendarResponse>('GET', `/api/calendar?from=${from}&to=${to}`),
     placeholderData: (prev) => prev,
     staleTime: 60_000,
+    refetchInterval: (query) => query.state.data?.occurrences.some((lesson) => lesson.reportWaiting)
+      ? 30_000 : false,
   });
 }

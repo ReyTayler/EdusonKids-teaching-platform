@@ -1,36 +1,20 @@
+import { looksLikeUrl } from './recordUrl';
 import { useState } from 'react';
 import { Modal } from '../ui/Modal';
 import { ApiError, EXTRA_LESSON_ALREADY_RECORDED, REQUEST_TIMEOUT } from '@shared/lib/api';
 import { useToast } from '@shared/components/ui/Toast';
-import { Checkbox } from '@shared/components/form/Checkbox';
 import { formatMoney } from '../../lib/money';
 import { TextInput } from '@shared/components/form/TextInput';
 import { useExtraLesson, useRecordExtraLesson } from '../../hooks/useExtraLesson';
 
-/** Похожа ли строка на http(s)-ссылку — только мягкая подсказка, не блокирует сохранение. */
-function looksLikeUrl(value: string): boolean {
-  try {
-    const u = new URL(value);
-    return u.protocol === 'http:' || u.protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Фиксация проведения доп.урока (AbsenceResolution) — одна резолюция = один
- * ученик, поэтому единый тумблер «Пришёл/Не пришёл», а не список участников.
- * См. apps/extra_lessons/views.py::TeacherExtraLessonRecordView,
- * apps/extra_lessons/services.py::record. Переиспользует lf-* стили из
- * groups.css (тот же визуальный язык, что LessonForm), чтобы не заводить
- * новые ad-hoc классы.
- */
-export function ExtraLessonRecordModal({ assignmentId, onClose }: { assignmentId: number; onClose: () => void }) {
+/** Ветка «Был»: сигнал о несостоявшейся встрече заполняют в LessonReportModal. */
+export function ExtraLessonRecordModal({ assignmentId, onClose, expectedDate, expectedTime }: {
+  assignmentId: number; onClose: () => void; expectedDate: string; expectedTime: string;
+}) {
   const { toast } = useToast();
   const { data, isLoading, isError } = useExtraLesson(assignmentId);
   const record = useRecordExtraLesson();
   const [recordUrl, setRecordUrl] = useState('');
-  const [present, setPresent] = useState(true);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   if (isLoading || !data) {
@@ -43,11 +27,26 @@ export function ExtraLessonRecordModal({ assignmentId, onClose }: { assignmentId
     );
   }
 
+  if (data.status !== 'makeup_scheduled' || data.scheduled_date !== expectedDate ||
+      data.scheduled_time?.slice(0, 5) !== expectedTime) {
+    return <Modal title="Расписание изменилось" onClose={onClose}>
+      <p>Обновите календарь и проверьте, на какое время назначен урок.</p>
+    </Modal>;
+  }
+
   const handleSubmit = () => {
-    if (record.isPending || !present) return;
+    if (record.isPending) return;
     setSubmitError(null);
     record.mutate(
-      { id: assignmentId, body: { record_url: recordUrl.trim() || undefined, present } },
+      {
+        id: assignmentId,
+        body: {
+          record_url: recordUrl.trim() || undefined,
+          present: true,
+          expected_date: expectedDate,
+          expected_time: expectedTime,
+        },
+      },
       {
         onSuccess: (result) => {
           toast(`Доп.урок записан · ${formatMoney(result.payment)}`, 'ok');
@@ -88,8 +87,8 @@ export function ExtraLessonRecordModal({ assignmentId, onClose }: { assignmentId
 
   return (
     <Modal
-      title={`Доп.урок за ${data.missed_lesson_date}`}
-      subtitle={`${data.missed_lesson_group_name} · ${data.scheduled_date} ${data.scheduled_time.slice(0, 5)}`}
+      title={data.missed_lesson_date ? `Отработка за ${data.missed_lesson_date}` : 'Занятие сверх курса'}
+      subtitle={`${data.resolution_group_name || data.missed_lesson_group_name || 'Доп.урок'} · ${expectedDate} ${expectedTime} МСК`}
       onClose={onClose}
       busy={record.isPending}
     >
@@ -98,13 +97,9 @@ export function ExtraLessonRecordModal({ assignmentId, onClose }: { assignmentId
           <span className="t-sec-label">Посещаемость</span>
         </div>
         <div className="lf-students">
-          <div className={`lf-student${present ? ' is-present' : ''}`}>
-            <Checkbox
-              checked={present}
-              onChange={() => setPresent((prev) => !prev)}
-              label={<span className="lf-student-name">{data.student_name}</span>}
-            />
-            <span className="lf-student-state">{present ? 'Пришёл' : 'Не пришёл'}</span>
+          <div className="lf-student is-present">
+            <span className="lf-student-name">{data.student_name}</span>
+            <span className="lf-student-state">Пришёл</span>
           </div>
         </div>
       </div>
@@ -142,20 +137,6 @@ export function ExtraLessonRecordModal({ assignmentId, onClose }: { assignmentId
         </div>
       </div>
 
-      <div className="lf-preview">
-        <div className="lf-preview-row">
-          <span>{present ? 'Ученик пришёл' : 'Ученик не пришёл'}</span>
-        </div>
-      </div>
-
-      {/* Неявку на доп.урок фиксируют «Отменой» назначения, не записью (бэк — 400). */}
-      {!present && (
-        <div className="lf-warn">
-          Записать доп.урок можно только с присутствием ученика. Если ученик не пришёл —
-          отмените назначенный доп.урок.
-        </div>
-      )}
-
       {submitError && <div className="lf-error">{submitError}</div>}
 
       <div className="lf-actions">
@@ -172,7 +153,7 @@ export function ExtraLessonRecordModal({ assignmentId, onClose }: { assignmentId
         <button
           type="button"
           className="btn-save"
-          disabled={record.isPending || !present}
+          disabled={record.isPending}
           onClick={handleSubmit}
         >
           {record.isPending ? 'Сохранение…' : 'Сохранить доп.урок'}

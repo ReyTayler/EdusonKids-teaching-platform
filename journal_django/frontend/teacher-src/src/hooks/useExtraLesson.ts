@@ -15,8 +15,9 @@ export interface ExtraLessonDetail {
   scheduled_date: string;
   scheduled_time: string;
   duration_minutes: number;
-  missed_lesson_group_name: string;
-  missed_lesson_date: string;
+  resolution_group_name?: string;
+  missed_lesson_group_name: string | null;
+  missed_lesson_date: string | null;
   student_id: number;
   student_name: string;
 }
@@ -45,7 +46,7 @@ export function useRecordExtraLesson() {
   return useMutation({
     mutationFn: ({ id, body }: {
       id: number;
-      body: { record_url?: string; present: boolean };
+      body: { record_url?: string; present: boolean; expected_date?: string; expected_time?: string };
     }) => api<{ lesson_id: number; payment: string; penalty: string }>(
       'POST', `/api/extra-lessons/${id}/record`, body,
     ),

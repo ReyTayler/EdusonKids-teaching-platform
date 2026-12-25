@@ -182,6 +182,15 @@ export interface Lesson {
   original_teacher_name?: string | null;
 }
 
+export type LessonHistoryRow = Pick<Lesson, 'id' | 'group_id' | 'teacher_id' | 'group_name' |
+  'teacher_name' | 'lesson_date' | 'lesson_number' | 'lesson_type'> & {
+  outcome: 'held' | 'missed' | 'burned';
+  lesson_time: string | null;
+  expected_count: number | null;
+  present_count: number;
+  report_state: 'open' | 'cancelled' | 'moved' | 'burned' | null;
+};
+
 export interface LessonAttendance {
   lesson_id: ID;
   student_id: ID;
@@ -197,6 +206,7 @@ export interface LessonAttendance {
 }
 
 export interface LessonFull extends Lesson {
+  journal_version: string;
   attendance: LessonAttendance[];
   payroll: LessonPayroll | null;
   // Ученики, чей пропуск на этом уроке закрыт доп.уроком/сгоранием. Отдельный

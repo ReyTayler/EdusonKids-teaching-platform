@@ -40,7 +40,7 @@ export function LessonPopup({
   // done — занятие уже проведено, операции плана его не трогают (инвариант
   // "никогда не двигать done", docs/lesson-scheduling.md). Отмена — только
   // для курсовых строк (seq != null, не доп. занятие).
-  const canModifyPlan = role === 'admin' && !!onAction && lesson.status !== 'done';
+  const canModifyPlan = role === 'admin' && !!onAction && lesson.status !== 'done' && !lesson.reportWaiting;
   const canCancelPlan = canModifyPlan && !lesson.isExtra && lesson.seq != null;
   const dayName = DAY_FULL[columnIndexOfIsoDate(lesson.date)];
   const dateLabel = dayMonth(parseIsoDate(lesson.date));
@@ -53,7 +53,7 @@ export function LessonPopup({
     <Modal title={lesson.groupDisplay} subtitle={when} onClose={onClose}>
       <div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
-          <StatusPill status={lesson.status} label={lesson.label} />
+          <StatusPill status={lesson.reportWaiting ? 'missed' : lesson.status} label={lesson.label} />
         </div>
       </div>
 
@@ -99,6 +99,10 @@ export function LessonPopup({
             <Button size="sm" variant="danger" onClick={() => onAction!('cancel', lesson)}>Отменить</Button>
           )}
         </div>
+      )}
+
+      {role === 'admin' && lesson.reportWaiting && (
+        <a href="/admin/dashboard?tab=missed">Обработать сигнал в дашборде</a>
       )}
 
       {onSubmit && (

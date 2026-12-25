@@ -155,37 +155,6 @@
 /* ============================================================
  *  DASHBOARD TABS (Реестр | Заполнить)
  * ============================================================ */
-.dash-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-}
-
-/* Вкладки-пилюли — тот же рецепт, что .tabs__tab: активная чёрная. */
-.dash-tab {
-  appearance: none;
-  border: none;
-  background: none;
-  color: var(--text2);
-  font: inherit;
-  font-size: var(--fs-sm);
-  font-weight: 500;
-  padding: 6px 12px;
-  border-radius: var(--r-tab);
-  cursor: pointer;
-  transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
-}
-
-.dash-tab:hover:not(.dash-tab--active) {
-  background: var(--bg3);
-  color: var(--text);
-}
-
-.dash-tab--active {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
 /* ── Clickable KPI (реестр — плашка-фильтр) ── */
 .kpi-card--clickable {
   cursor: pointer;
@@ -585,3 +554,89 @@
   white-space: pre-wrap;
   word-break: break-word;
 }
+.dash-tab-count {
+  display: inline-flex;
+  min-width: var(--space-5);
+  justify-content: center;
+  padding-inline: var(--space-2);
+  margin-inline-start: var(--space-1);
+  border: 1px solid var(--counter-line);
+  border-radius: var(--r-pill);
+  color: var(--counter-ink);
+  background: var(--counter-bg);
+  font-size: var(--fs-2xs);
+  font-variant-numeric: tabular-nums;
+}
+.dash-tab-count--fill { --counter-ink: var(--warn); --counter-bg: var(--warn-bg); --counter-line: var(--warn-line); }
+.dash-tab-count--missed { --counter-ink: var(--danger-strong); --counter-bg: var(--bad-bg); --counter-line: var(--bad-line); }
+.dash-tab-count[data-empty="true"] { --counter-ink: var(--text3); --counter-bg: var(--bg2); --counter-line: var(--line-2); }
+
+.reg-stream__status--missed { color: var(--danger-strong); background: var(--bad-bg); border-color: var(--bad-line); }
+
+.missed-reason {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  background: var(--bad-bg);
+  padding: var(--space-4);
+  border-inline-start: 3px solid var(--danger-strong);
+  border-radius: var(--r);
+}
+.missed-reason__side { display:flex; align-items:center; gap:7px; font-weight:600; color: var(--danger-strong); font-size: var(--fs-sm); }
+.missed-reason__comment { color: var(--text); font-weight: 600; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.missed-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.missed-action.ui-btn {
+  color: var(--action-ink);
+  background: var(--action-bg);
+  border-color: var(--action-line);
+}
+.missed-action--cancel { --action-ink: var(--danger-strong); --action-bg: var(--bad-bg); --action-line: var(--bad-line); }
+.missed-action--move { --action-ink: var(--info); --action-bg: var(--info-bg); --action-line: var(--info-line); }
+.missed-action--withdraw { --action-ink: var(--warn); --action-bg: var(--warn-bg); --action-line: var(--warn-line); }
+.missed-action.ui-btn[aria-pressed="true"] { border-color: var(--action-ink); box-shadow: inset 0 0 0 1px var(--action-ink); }
+.lesson-history-decision { color: var(--text2); display: block; font-size: var(--fs-2xs); margin-top: var(--space-1); }
+
+.signal-summary, .signal-result { display:grid; gap:12px; min-width:0; overflow-wrap:anywhere; }
+.signal-facts { display:grid; grid-template-columns:1.45fr 1fr; gap:10px; }
+.signal-fact, .signal-line { display:flex; align-items:center; gap:10px; font-size:14px; }
+.signal-fact {
+  padding:12px;
+  background:var(--bg3);
+  border:1px solid var(--border);
+  border-radius:var(--r);
+}
+.signal-fact > svg, .signal-line > svg { flex:none; width:18px; height:18px; color:var(--text2); }
+.signal-fact > svg { color:var(--text); }
+.signal-fact span { display:block; font-size:12px; color:var(--text2); margin-bottom:4px; }
+.signal-result { border-top:1px solid var(--border); padding-top:14px; gap:9px; }
+.signal-outcome {
+  justify-self:start;
+  border-radius:20px;
+  font-size:13px;
+  padding:5px 12px;
+  color:var(--text);
+  background:var(--bg3);
+}
+.signal-note { margin:0; white-space:pre-wrap; }
+@media(max-width:560px) {
+  .signal-facts { grid-template-columns:1fr; }
+  .signal-fact { padding:9px 12px; }
+}
+
+.missed-action--burn {
+  --action-ink:var(--danger-strong);
+  --action-bg:var(--bad-bg);
+  --action-line:var(--bad-line);
+}
+.signal-burn {
+  display:flex;
+  align-items:flex-start;
+  gap:10px;
+  padding:12px;
+  border-radius:var(--r);
+  border:1px solid var(--bad-line);
+  background:var(--bad-bg);
+  color:var(--danger-strong);
+}
+.signal-burn svg { flex:none; }

@@ -111,8 +111,17 @@ export interface SubmitPayload {
    *  отправка создаёт второй платный урок. Отсутствует только там, где позиции
    *  нет вовсе (группа без плана занятий). */
   plannedLessonId?: number;
+  expected?: PlannedReportSnapshot;
   /** Обратная связь по уроку — обязательна (сервер вернёт 400 без неё). */
   feedback: LessonFeedbackPayload;
+}
+
+export interface PlannedReportSnapshot {
+  date: string;
+  time: string;
+  seq: number;
+  number: number;
+  teacherId: number;
 }
 
 export interface LessonFeedbackPayload {
@@ -241,6 +250,7 @@ export interface Occurrence {
    */
   extraLessonId?: number | null;
   status: OccStatus;
+  reportWaiting?: boolean;
   label: string;         // готовая подпись (напр. «Перенесён на 10.06»)
   movedFrom: string | null; // 'YYYY-MM-DD'
   movedTo: string | null;   // 'YYYY-MM-DD'

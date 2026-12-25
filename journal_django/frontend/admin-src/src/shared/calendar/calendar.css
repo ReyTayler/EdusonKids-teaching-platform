@@ -293,6 +293,7 @@
 .st-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
 .st--done { color: var(--ok); background: var(--ok-bg); border-color: var(--ok-line); }
 .st--overdue { color: var(--warn); background: var(--warn-bg); border-color: var(--warn-line); }
+.st--missed { color: var(--danger-strong); background: var(--bad-bg); border-color: var(--bad-line); }
 .st--pending { color: var(--text2); }
 .st--notime { color: var(--text3); font-style: italic; }
 .st--cancelled { color: var(--text3); text-decoration: line-through; }
@@ -309,6 +310,22 @@
 .lrow.done, .lb.done, .month-chip.done {
   opacity: .6;
 }
+
+.lrow.missed, .lb.missed, .month-chip.missed {
+  background: var(--bg2);
+  border-left-color: var(--line-3);
+}
+.missed :is(.lb-title, .lb-time, .lrow-title, .lrow-time, .month-chip-title, .month-chip-time) {
+  color: var(--text3);
+}
+.cal-missed-mark {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  color: var(--danger-strong);
+}
+.lb .cal-missed-mark { position: absolute; top: 3px; right: 5px; }
+.lb.missed :is(.lb-title, .lb-time) { padding-inline-end: var(--space-4); }
 
 /* Линия текущего времени — акцент (чёрный; в тёмной теме белый), 2px, с пульсом точки; только в
    колонке сегодняшнего дня недельной сетки. */
@@ -428,3 +445,170 @@
 /* Колонка времени — вторая залипающая слева; sticky даёт контекст для .cal-hour-label. */
 .tw-time-cell { position: sticky; left: var(--tw-day-w); z-index: 4; background: var(--bg2); }
 .tw-hour-label--first { transform: none; } /* top задаётся инлайном (отступ от границы дня) */
+
+
+.teacher-week .cal-grid-head, .teacher-week .cal-grid-body { min-width: 0; }
+.teacher-week .cal-col { min-width: 0; }
+:is(.teacher-week, .teacher-month, .admin-lessons) {
+  --lesson-strength: 36%;
+  --lesson-base: #fff;
+  --lesson-ink: #111827;
+}
+[data-theme="dark"] :is(.teacher-week, .teacher-month, .admin-lessons) {
+  --lesson-strength: 53%;
+  --lesson-base: #151922;
+  --lesson-ink: #fff;
+}
+:is(.teacher-week, .teacher-month, .admin-lessons) :is(.lb, .month-chip, .lrow) {
+  --lesson-hue: var(--subject-color, #5282ca);
+  background: color-mix(in oklab, var(--lesson-hue) var(--lesson-strength), var(--lesson-base));
+  border: 0;
+}
+.teacher-week .lb {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  padding: 0 5px;
+  box-sizing: border-box;
+}
+:is(.teacher-week, .teacher-month, .admin-lessons) :is(.lb, .month-chip, .lrow).overdue { --lesson-hue: var(--warn); }
+:is(.teacher-week, .teacher-month, .admin-lessons) :is(.lb, .month-chip, .lrow):is(.done, .cancelled) { opacity: 1; --lesson-strength: 26%; }
+[data-theme="dark"] :is(.teacher-week, .teacher-month, .admin-lessons) :is(.lb, .month-chip, .lrow):is(.done, .cancelled) { --lesson-strength: 41%; }
+:is(.teacher-week, .teacher-month, .admin-lessons) :is(.lb, .month-chip, .lrow).cancelled { --lesson-hue: #8793a9; }
+:is(.teacher-week, .teacher-month, .admin-lessons) :is(.lb, .month-chip, .lrow) :is(.lb-title, .lb-meta, .week-clock, .week-clock strong) { color: var(--lesson-ink); }
+:is(.teacher-week, .teacher-month, .admin-lessons) .week-info { min-width: 0; line-height: 16px; }
+:is(.teacher-week, .teacher-month, .admin-lessons) .week-clock {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  text-align: right;
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text2);
+  white-space: nowrap;
+}
+:is(.teacher-week, .teacher-month, .admin-lessons) .week-clock strong { color: var(--text); }
+.teacher-week .lb.cancelled { text-decoration: none; }
+.teacher-week .lb.cancelled .lb-title { text-decoration: line-through; }
+.teacher-week .lb.week-compact {
+  flex-direction: column;
+  justify-content: center;
+  gap: 0;
+  padding: 0 2px;
+  text-align: center;
+}
+.teacher-week .week-compact .week-info { max-width: 100%; line-height: 14px; }
+.teacher-week .week-compact .week-clock { text-align: center; font-size: 11px; line-height: 14px; }
+.teacher-week .week-compact :is(.lb-title, .lb-meta) {
+  font-size: 11px;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.teacher-week .lb.missed .lb-title { padding-inline-end: 0; }
+.teacher-week .lb:is(.missed, :has(.cal-moved)) { padding-inline-end: 17px; }
+
+@media (max-width: 540px) {
+  .teacher-week { --week-gutter: 34px; }
+  .teacher-week .cal-hour-label { font-size: 9px; right: 2px; }
+  .teacher-week .lb.week-compact {
+    left: 1px !important;
+    width: calc(100% - 2px) !important;
+    padding: 0;
+  }
+  .teacher-week .week-compact :is(.lb-title, .lb-meta, .week-clock) {
+    font-size: 10px;
+    letter-spacing: -.25px;
+  }
+  .teacher-week .lb :is(.cal-missed-mark, .cal-moved) { top: 0; right: 0; }
+}
+
+.teacher-month .month-cell { container-type: inline-size; }
+.teacher-month .month-grid { grid-auto-rows: minmax(96px, auto); }
+.teacher-month .month-chips { gap: 3px; }
+.teacher-month .month-chip {
+  justify-content: space-between;
+  padding: 3px 5px;
+  position: relative;
+  border-radius: var(--r-sm);
+  text-decoration: none;
+}
+.teacher-month .month-chip.cancelled .lb-title { text-decoration: line-through; }
+.teacher-month .month-chip :is(.cal-moved, .cal-missed-mark) { position: absolute; top: 1px; right: 1px; }
+.teacher-month .month-chip:is(.missed, :has(.cal-moved)) { padding-right: 16px; }
+.teacher-month .month-chip :is(.lb-title, .lb-meta) { line-height: 15px; }
+@container (max-width: 115px) {
+  .teacher-month .month-chip { flex-direction: column; text-align: center; padding: 3px 1px; gap: 0; }
+  .teacher-month .week-info { max-width: 100%; }
+  .teacher-month .month-chip :is(.lb-title, .lb-meta, .week-clock) { font-size: 11px; line-height: 14px; text-align: center; }
+}
+
+.admin-lessons .lrow {
+  margin: 3px 0;
+  border-radius: var(--r-sm);
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  padding: 7px 8px;
+  gap: 6px;
+}
+.admin-lessons .lrow :is(.lrow-title, .lrow-meta, .lrow-time) { color: var(--lesson-ink); }
+.admin-lessons .lrow-time { font-size: 12px; line-height: 16px; }
+.admin-lessons .lrow-time div { font-weight: 400; }
+.admin-lessons .lrow:hover { box-shadow: var(--shadow-popover); }
+.tw-wrap.teacher-week .lb :is(.lb-title, .lb-meta, .week-clock) { font-size: 11px; line-height: 14px; }
+
+/* Статус отчёта в кабинете преподавателя. */
+.report-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 17px;
+  white-space: nowrap;
+}
+.report-mark.filled { color: #07543b; background: #cbf4de; }
+.report-mark.unfilled { color: white; background: #b53412; }
+[data-theme="dark"] .report-mark.filled { color: #beffdc; background: #13513d; }
+[data-theme="dark"] .report-mark.unfilled { color: #351305; background: #ffaf69; }
+:is(.teacher-week .lb, .teacher-month .month-chip):has(.report-mark) {
+  padding-block: 0 12px;
+  container-type: inline-size;
+}
+:is(.teacher-week, .teacher-month) .report-mark {
+  position: absolute;
+  inset: auto 0 0;
+}
+:is(.teacher-week, .teacher-month) .report-mark {
+  font-size: 10px;
+  line-height: 12px;
+  height: 12px;
+}
+:is(.teacher-week .lb, .teacher-month .month-chip):has(.report-mark) :is(.lb-title, .lb-meta, .week-clock) {
+  line-height: 14px;
+}
+.teacher-week .week-compact:has(.report-mark) :is(.lb-title, .lb-meta, .week-clock) {
+  line-height: 12px;
+}
+.teacher-month .month-chip:has(.report-mark) { min-height: 38px; }
+.teacher-month .month-chip:has(.report-mark) :is(.lb-title, .lb-meta, .week-clock) { line-height: 13px; }
+@container (max-width: 115px) {
+  .teacher-month .month-chip:has(.report-mark) { min-height: 62px; }
+  .teacher-month .month-chip:has(.report-mark) :is(.lb-title, .lb-meta, .week-clock) { line-height: 12px; }
+}
+.teacher-reports .report-mark { padding: 2px 7px; border-radius: var(--r-sm); }
+.teacher-reports .lrow:has(.unfilled) { border-left-color: #e45421; background: var(--warn-bg); }
+@container (max-width: 90px) {
+  .report-mark { font-size: 10px; gap: 2px; }
+}
+@container (max-width: 75px) {
+  .report-mark span { display: none; }
+  .report-mark b { font-size: 12px; }
+}
+
+/* В минимальном слоте общей сетки остаётся 24px над полосой отчёта. */
+.tw-wrap.teacher-week .lb.short-slot:has(.report-mark) :is(.lb-title, .lb-meta, .week-clock) {
+  line-height: 12px;
+}

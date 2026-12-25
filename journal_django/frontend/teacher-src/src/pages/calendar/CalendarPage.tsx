@@ -6,7 +6,7 @@ import { CalendarView, type CalendarViewMode } from '@shared/shared/calendar/Cal
 import { LessonPopup } from '@shared/shared/calendar/LessonPopup';
 import { Modal } from '../../components/ui/Modal';
 import { LessonForm } from '../../components/lessons/LessonForm';
-import { ExtraLessonRecordModal } from '../../components/lessons/ExtraLessonRecordModal';
+import { LessonReportModal } from '../../components/lessons/LessonReportModal';
 import { OccurrenceMenu } from './OccurrenceMenu';
 import { currentMondayMsk, addDays, isoDate } from '../../lib/dates';
 import type { Occurrence } from '../../lib/types';
@@ -47,7 +47,7 @@ export default function CalendarPage() {
   const [marking, setMarking] = useState<Occurrence | null>(null);
 
   // Доп.урок отмечается своим путём (ExtraLessonRecordModal) — данные группы ему не нужны.
-  const markingGroup = marking && marking.extraLessonId == null ? marking.group : null;
+  const markingGroup = marking && marking.extraLessonId == null && marking.seq == null ? marking.group : null;
   const marked = useGroupData(markingGroup);
 
   const onVisibleRangeChange = useCallback((from: string, to: string) => {
@@ -91,8 +91,8 @@ export default function CalendarPage() {
       )}
 
       {marking && (
-        marking.extraLessonId != null ? (
-          <ExtraLessonRecordModal assignmentId={marking.extraLessonId} onClose={() => setMarking(null)} />
+        marking.extraLessonId != null || (marking.seq != null && marking.id != null) ? (
+          <LessonReportModal occurrence={marking} onClose={() => setMarking(null)} />
         ) : (marked.data ? (
           <LessonForm
             group={marking.group}

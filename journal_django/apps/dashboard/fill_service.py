@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import datetime
 
+from django.db.models import Q
+
 from apps.core.utils.dates import MSK, msk_now
 from apps.extra_lessons import repository as extra_repo
 from apps.scheduling import repository as scheduling_repo
@@ -31,6 +33,8 @@ def unfilled_lessons(
     teacher_id: int | None = None,
     sort_dir: str = 'desc',
     now: datetime.datetime | None = None,
+    *,
+    include_blocked: bool = False,
 ) -> list[dict]:
     """Плоский список overdue незаполненных уроков (план + доп.уроки), сортировка
     по (date, time). sort_dir='desc' (по умолчанию) — новые просрочки сверху;
@@ -40,7 +44,7 @@ def unfilled_lessons(
     tnames = scheduling_repo.teacher_names()
     out: list[dict] = []
 
-    for r in scheduling_repo.unfilled_planned_lessons(today, teacher_id):
+    for r in scheduling_repo.unfilled_planned_lessons(today, teacher_id, include_blocked=include_blocked):
         if not _passed(r['scheduled_date'], r['scheduled_time'], now):
             continue
         effective = r['substitute_teacher_id'] or r['teacher_id']
@@ -82,3 +86,13 @@ def unfilled_lessons(
 
     out.sort(key=lambda x: (x['date'], x['time'] or ''), reverse=(sort_dir == 'desc'))
     return out
+
+
+def unfilled_count(now=None) -> int:
+    now = now or msk_now()
+    today = now.date()
+    due = Q(scheduled_date__lt=today) | Q(scheduled_time__lte=now.time()) | Q(scheduled_time__isnull=True)
+    return (
+        scheduling_repo.unfilled_planned_queryset(today, include_blocked=True).filter(due).count()
+        + extra_repo.unfilled_extra_queryset(today).filter(due).count()
+    )

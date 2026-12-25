@@ -25,7 +25,7 @@ from apps.scheduling import health, planner
 from apps.scheduling.exceptions import (
     PlanHasRecordedLessons, PlanLessonChanged, PlanResyncBlocked,
 )
-from apps.scheduling.models import PlannedLesson
+from apps.scheduling.models import MissedLessonReport, MissedLessonState, PlannedLesson
 from apps.scheduling.occurrences import (
     CANCELLED, DONE, MOVED, OVERDUE, PENDING, Slot, _step_for, _walk,
     planned_status,
@@ -93,6 +93,18 @@ def teacher_names() -> dict[int, str]:
 # учителю группы: смена препода занятия перекидывает урок между календарями.
 # ---------------------------------------------------------------------------
 
+def _open_reports_for_slot():
+    return MissedLessonReport.objects.filter(
+        group_id=OuterRef('group_id'), state=MissedLessonState.OPEN, assignment_id__isnull=True,
+    )
+
+
+def _report_waiting():
+    return Exists(_open_reports_for_slot().filter(
+        original_date=OuterRef('scheduled_date'), original_time=OuterRef('scheduled_time'),
+    ))
+
+
 def planned_lessons_in_window(
     window_from: datetime.date,
     window_to: datetime.date,
@@ -128,6 +140,7 @@ def planned_lessons_in_window(
             'id', 'seq', 'lesson_number', 'scheduled_date', 'scheduled_time',
             'teacher_id', 'substitute_teacher_id', 'status', 'fact_lesson_id',
             'moved_from_date',
+            report_waiting=_report_waiting(),
             group_pk=F('group_id'),
             group_name=F('group__name'),
             is_individual=F('group__is_individual'),
@@ -140,9 +153,7 @@ def planned_lessons_in_window(
     )
 
 
-def unfilled_planned_lessons(
-    today: datetime.date, teacher_id: int | None = None,
-) -> list[dict]:
+def unfilled_planned_queryset(today, teacher_id=None, *, include_blocked=False):
     """
     Незаполненные плановые занятия ВСЕХ активных групп по школе (или одного
     преподавателя) с датой <= today — источник вкладки «Заполнить».
@@ -165,16 +176,27 @@ def unfilled_planned_lessons(
         group_id=OuterRef('group_id'), active=True)
     qs = PlannedLesson.objects.filter(
         Exists(has_students),
+        ~_report_waiting(),
         group__active=True,
         status=PENDING,
         fact_lesson__isnull=True,
         scheduled_date__lte=today,
     )
+    if not include_blocked:
+        qs = qs.filter(~Exists(_open_reports_for_slot().filter(
+            Q(original_date__lt=OuterRef('scheduled_date')) |
+            Q(original_date=OuterRef('scheduled_date'), original_time__lt=OuterRef('scheduled_time')),
+        )))
     if teacher_id is not None:
         qs = qs.filter(
             Q(substitute_teacher_id=teacher_id)
             | Q(substitute_teacher_id__isnull=True, teacher_id=teacher_id)
         )
+    return qs
+
+
+def unfilled_planned_lessons(today, teacher_id=None, *, include_blocked=False):
+    qs = unfilled_planned_queryset(today, teacher_id, include_blocked=include_blocked)
     return list(
         qs.order_by('scheduled_date', 'scheduled_time').values(
             'id', 'seq', 'scheduled_date', 'scheduled_time', 'lesson_number',
@@ -282,6 +304,7 @@ def occurrences_on_date(target: datetime.date) -> list[dict]:
         .order_by('scheduled_time', 'group_id')
         .values(
             'id', 'scheduled_time', 'status', 'teacher_id',
+            report_waiting=_report_waiting(),
             group_pk=F('group_id'),
             group_name=F('group__name'),
             duration_minutes=F('group__lesson_duration_minutes'),
@@ -925,6 +948,7 @@ def _plan_row_dict(r: dict, tnames: dict[int, str], now_msk: datetime.datetime) 
         'teacher_id': effective_teacher_id,
         'teacher_name': tnames.get(effective_teacher_id),
         'status': planned_status(r, now_msk),
+        'report_waiting': bool(r.get('report_waiting')) and r['status'] not in (DONE, CANCELLED),
         'fact_lesson_id': r['fact_lesson_id'],
         # Фактическая дата проведения (из связанного факта) — отдельно от плановой
         # scheduled_date; None если урок ещё не проведён.
@@ -995,6 +1019,7 @@ def get_plan(group_id: int) -> list[dict] | None:
             'id', 'seq', 'lesson_number', 'scheduled_date', 'scheduled_time',
             'teacher_id', 'substitute_teacher_id', 'status', 'fact_lesson_id',
             'moved_from_date',
+            report_waiting=_report_waiting(),
             fact_date=F('fact_lesson__lesson_date'),
             record_url=F('fact_lesson__record_url'),
         )
@@ -1452,6 +1477,7 @@ def cancel_lesson(
     lesson_id: int,
     record=None,
     move_to: tuple[datetime.date, datetime.time | None] | None = None,
+    end_after: datetime.date | None = None,
 ) -> list[dict]:
     """
     Отмена «в конец курса»: (1) на исходную дату вставляется НЕ-курсовой маркер
@@ -1584,6 +1610,8 @@ def cancel_lesson(
             # свободный слот после текущей последней курсовой даты.
             # course_rows уже залочены выше — повторный select_for_update не нужен.
             last_date = max(p.scheduled_date for p in course_rows)
+            if end_after is not None:
+                last_date = max(last_date, end_after)
             occupied = frozenset(
                 PlannedLesson.objects.filter(group_id=group_id)
                 .values_list('scheduled_date', flat=True)

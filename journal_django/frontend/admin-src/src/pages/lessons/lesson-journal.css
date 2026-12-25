@@ -1,0 +1,135 @@
+.lesson-journal {
+  display:grid;
+  grid-template-columns:minmax(310px,1fr) minmax(0,2fr);
+  align-items:start;
+  gap:20px;
+  container-type:inline-size;
+}
+.lj-title, .lj-signal-heading, .journal-total, .journal-panel h3 {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:10px;
+}
+.lj-title, .lj-signal-heading, .journal-total { justify-content:space-between; }
+.lj-title { margin:24px 0; }
+.lj-title h2 { font-size:23px; letter-spacing:-.6px; margin:0 0 4px; line-height:1.45; }
+.lj-title p, .journal-side dt, .journal-side summary, .journal-side label, .journal-side .payroll-lesson-note {
+  color:var(--text2);
+  font-size:13px;
+  margin:0;
+}
+.lj-menu { position:relative; }
+.lj-menu summary {
+  display:flex;
+  padding:8px 12px;
+  border:1px solid var(--border-strong);
+  border-radius:7px;
+  background:var(--bg2);
+  cursor:pointer;
+}
+.lj-menu .delete-btn { position:absolute; right:0; top:calc(100% + 5px); z-index:3; white-space:nowrap; background:var(--bg2); }
+.journal-side { display:grid; gap:16px; min-width:0; }
+.journal-panel {
+  padding:20px;
+  background:var(--bg2);
+  border:1px solid var(--border);
+  border-radius:12px;
+  min-width:0;
+  font-size:14px;
+  line-height:1.45;
+}
+.journal-panel h3 { font-size:16px; letter-spacing:-.25px; font-weight:650; margin:0; }
+.journal-panel h3 svg { width:17px; height:17px; stroke-width:1.6; }
+.journal-side dl { margin:0; }
+.journal-side dt { margin-top:14px; }
+.journal-side dd { margin:2px 0 0; font-weight:500; overflow-wrap:anywhere; }
+.journal-side details, .journal-total { border-top:1px solid var(--border); padding-top:14px; margin-top:16px; }
+.journal-side summary { cursor:pointer; }
+.journal-panel .entity-card { margin:14px 0 0; border:none; border-radius:0; }
+.journal-panel .entity-card__head { display:none; }
+.journal-panel .entity-card__body { padding:0; max-height:none; overflow:visible; }
+.lesson-journal .entity-card__row { flex-wrap:wrap; gap:4px 14px; }
+.lesson-journal .entity-card__value { min-width:0; overflow-wrap:anywhere; }
+.lj-signal-heading .btn-primary { display:inline-flex; width:fit-content; flex:none; align-items:center; text-decoration:none; padding:8px 15px; gap:6px; }
+.lj-tag, .lj-present, .lj-absent {
+  font-size:12px;
+  font-weight:500;
+  border:none;
+  border-radius:6px;
+  padding:4px 9px;
+  background:var(--bg3);
+}
+.lj-tag, .lj-count { margin-left:auto; }
+.lj-count { font-size:14px; }
+.lj-progress { height:5px; background:var(--bg3); border-radius:6px; margin-top:18px; overflow:hidden; }
+.lj-progress div { background:var(--ok); height:100%; transition:width .2s; }
+.journal-student, .journal-head {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  padding:14px 0;
+  border-top:1px solid var(--border);
+}
+.journal-head { text-transform:uppercase; font-size:11px; letter-spacing:.6px; color:var(--text2); padding:12px 0; margin-top:16px; }
+.journal-head div:last-child { margin-left:auto; text-align:center; width:114px; }
+.journal-student:last-child { padding-bottom:0; }
+.lj-avatar { background:var(--bg3); width:34px; height:34px; display:grid; place-items:center; border-radius:50%; font-weight:600; flex:none; }
+.lj-name { min-width:0; overflow-wrap:anywhere; font-weight:600; }
+.lj-present, .lj-absent { background:var(--ok-bg); color:var(--ok); min-width:114px; padding:7px; display:inline-flex; justify-content:center; gap:5px; align-items:center; }
+.lj-absent { background:var(--bad-bg); color:var(--bad); }
+.journal-student button { margin-left:auto; order:1; }
+.journal-student button:enabled { cursor:pointer; }
+.journal-student button:enabled:hover { box-shadow:inset 0 0 0 1px currentColor; }
+.journal-side .payroll-edit { grid-template-columns:repeat(2,minmax(0,1fr)); margin:16px 0; gap:12px; }
+.journal-side .payroll-edit input { min-width:0; width:100%; font-weight:600; margin-top:5px; }
+.journal-total strong { font-size:21px; }
+.journal-side .payroll-lesson-note { overflow-wrap:anywhere; margin-top:7px; }
+.journal-side .payroll-lesson-note p { margin:7px 0 0; }
+.journal-side .payroll-lesson-note button { margin-top:6px; }
+@media(max-width:980px) {
+  .lesson-journal { grid-template-columns:minmax(0,1fr); gap:16px; }
+  .journal-side { display:contents; }
+  .journal-side .journal-panel:nth-child(2) { order:1; }
+}
+@container (max-width:520px) {
+  .journal-panel { padding:14px; }
+  .journal-student { flex-wrap:wrap; }
+  .lj-avatar { display:none; }
+  .lj-name { flex:1; }
+  .journal-student > div:empty { display:none; }
+  .journal-student > div:not(.lj-name):not(:empty) { order:2; width:100%; }
+}
+
+.lj-controls {
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  flex-wrap:wrap-reverse;
+  gap:10px;
+  margin-left:auto;
+}
+.lj-unsaved {
+  display:block;
+  margin-top:6px;
+  color:var(--text2);
+  font-size:13px;
+}
+.journal-save {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  min-height:36px;
+  padding:8px 16px;
+  border:0;
+  border-radius:8px;
+  background:#155ce0;
+  color:#fff;
+  font:inherit;
+  font-size:14px;
+  font-weight:600;
+  cursor:pointer;
+}
+.journal-save:hover:enabled { background:#104ab8; }
+.journal-save:disabled { opacity:.55; cursor:default; }

@@ -1,5 +1,12 @@
 /* ── ОТЧЁТ ПО УРОКУ ── */
 .rep-page { display: flex; flex-direction: column; gap: var(--space-5); }
+.lesson-report-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--space-3);
+}
+.lesson-report-fields > .field--full,
+.lesson-report-fields > :not(.field) { grid-column: 1 / -1; }
 
 /* Фильтры — сегменты Eduson: белая кнопка с рамкой, выбранная — чёрная.
    Цвет только у смысловых («Заполнено» — ok, «Надо заполнить» — warn). */

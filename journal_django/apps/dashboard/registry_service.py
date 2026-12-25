@@ -655,7 +655,7 @@ def _build_today_stream(today: datetime.date) -> list[dict]:
             'group_code': o['group_name'],
             'teacher_name': tnames.get(o['teacher_id']),
             'student_names': students_by_group.get(o['group_pk'], []),
-            'status': o['status'],
+            'status': 'missed' if o.get('report_waiting') and o['status'] != 'done' else o['status'],
             'duration_minutes': o['duration_minutes'],
         })
     return stream

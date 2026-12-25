@@ -12,7 +12,7 @@ mailer.py — отправка email-OTP через django.core.mail.
 from __future__ import annotations
 
 from django.conf import settings
-from django.core.mail import send_mail
+from django.core.mail import get_connection, send_mail
 
 from apps.core.emails import render_email_html
 
@@ -30,7 +30,11 @@ def send_otp_email(to: str, code: str) -> None:
         f'Ваш одноразовый код входа: {code}\n'
         'Код действует 5 минут. Если вы не входили — проигнорируйте письмо.'
     )
+    connection = None
+    if getattr(settings, 'EMAIL_OTP_SMTP', False):
+        connection = get_connection('django.core.mail.backends.smtp.EmailBackend', timeout=10)
     send_mail(
+        connection=connection,
         subject='Код входа Eduson Kids',
         message=body,
         html_message=render_email_html(

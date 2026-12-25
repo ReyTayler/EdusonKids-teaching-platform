@@ -1,18 +1,20 @@
+import { TeacherLessonContent } from './TeacherLessonContent';
 import { memo, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import type { Occurrence } from './types';
 import { addDays, sameDay, isoDate } from './lib';
 import type { Interval } from '../availability/types';
 import { toMinutes } from '../availability/grid';
 import { layoutColumn, endTime, mskNowMinutes, type Laid } from './layout';
+import { MissedMark } from './StatusPill';
 
 /** Высота часа — как в WeekGrid. */
-const ROW_H = 48;
+const ROW_H = 60;
 /** Ширины закреплённых колонок — уходят в CSS через --tw-day-w / --tw-time-w. */
 const DAY_COL_W = 52;
 const TIME_COL_W = 56;
 /** Минимальная ширина одной дорожки и колонки преподавателя (имя должно читаться). */
-const LANE_W = 96;
-const MIN_TEACHER_COL_W = 120;
+const LANE_W = 130;
+const MIN_TEACHER_COL_W = 130;
 /** Шкала дня по умолчанию: 08:00–22:00; ранний/поздний урок расширяет день, чтобы не обрезаться. */
 const DAY_START_HOUR = 8;
 const DAY_END_HOUR = 22;
@@ -173,7 +175,7 @@ export function TeacherWeekGrid({
       const rows = endHour - startHour;
       if (perCol) {
         for (const [key, list] of perCol) {
-          const l = layoutColumn(list, rows * ROW_H, ROW_H, startHour * 60);
+          const l = layoutColumn(list, rows * ROW_H, ROW_H, startHour * 60, 36);
           laid.set(key, l);
           lanesByCol.set(key, Math.max(lanesByCol.get(key) ?? 1, ...l.map((x) => x.lanes)));
         }
@@ -222,7 +224,7 @@ export function TeacherWeekGrid({
 
   return (
     <div
-      className="cal-grid-wrap tw-wrap"
+      className="cal-grid-wrap tw-wrap teacher-week"
       ref={wrapRef}
       style={{ ['--tw-day-w' as any]: `${DAY_COL_W}px`, ['--tw-time-w' as any]: `${TIME_COL_W}px` }}
     >
@@ -296,14 +298,11 @@ export function TeacherWeekGrid({
 
                 {(d.laid.get(t.key) ?? []).map(({ occ, key, top, height, lane, lanes }) => {
                   const dur = occ.durationMinutes ?? 60;
-                  // Время показываем, только если занятие не «ровно час в начале часа»:
-                  // иначе оно и так читается по линиям сетки.
-                  const desc = `${occ.groupDisplay}, ${occ.time}–${endTime(occ.time!, dur)}, ${t.name}${occ.status === 'moved' || occ.status === 'cancelled' ? ` — ${occ.label}` : ''}`;
-                  const offGrid = !(occ.time!.endsWith(':00') && dur === 60);
+                  const desc = `${occ.groupDisplay}, ${occ.time}–${endTime(occ.time!, dur)}, ${t.name}${occ.reportWaiting || occ.status === 'moved' || occ.status === 'cancelled' ? ` — ${occ.label}` : ''}`;
                   return (
                     <div
                       key={key}
-                      className={`lb${occ.status === 'overdue' ? ' overdue' : ''}${occ.status === 'done' ? ' done' : ''}${occ.status === 'cancelled' ? ' cancelled' : ''}${occ.isExtra || occ.extraLessonId ? ' makeup' : ''}`}
+                      className={`lb${height < 40 ? ' short-slot' : ''}${occ.reportWaiting ? ' missed' : occ.status === 'overdue' ? ' overdue' : ''}${occ.status === 'done' ? ' done' : ''}${occ.status === 'cancelled' ? ' cancelled' : ''}${occ.isExtra || occ.extraLessonId ? ' makeup' : ''}`}
                       style={{
                         top,
                         height,
@@ -324,9 +323,8 @@ export function TeacherWeekGrid({
                       title={desc}
                       aria-label={desc}
                     >
-                      {occ.movedFrom && <span className="cal-moved" title={`Перенесён с ${occ.movedFrom}`} aria-label="перенесён">↪</span>}
-                      <div className="lb-title">{occ.groupDisplay}</div>
-                      {offGrid && <div className="lb-time">{`${occ.time}–${endTime(occ.time!, dur)}`}</div>}
+                      {occ.reportWaiting ? <MissedMark /> : occ.movedFrom && <span className="cal-moved" title={`Перенесён с ${occ.movedFrom}`} aria-label="перенесён">↪</span>}
+                      <TeacherLessonContent occ={occ} showReport />
                     </div>
                   );
                 })}

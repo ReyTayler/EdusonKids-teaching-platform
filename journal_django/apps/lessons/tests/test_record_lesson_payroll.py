@@ -383,3 +383,29 @@ def test_lesson_date_patch_recomputes_cabinet_penalty(school, payroll_rates):
     services.update_lesson(lesson_id, {'lesson_date': submitted_day})
 
     assert Payroll.objects.get(lesson_id=lesson_id).penalty == D('0.00')
+
+
+def test_journal_save_and_rollback(school, payroll_rates, superadmin_client):
+    pk = _record(school, present=(True, False, False))['lesson_id']
+    url = f'{BASE_URL}/{pk}'
+    client = superadmin_client
+    version = client.get(url).json()['journal_version']
+    first, second, _ = school['students']
+    preview = client.get(f'{url}/journal?present=2')
+    assert preview.status_code == 200
+    assert client.get(url).json()['journal_version'] == version
+    marks = [{'student_id': first.id, 'present': False},
+             {'student_id': second.id, 'present': True}]
+    body = {'version': version, 'attendance': marks, 'payroll': {'payment': '432'}}
+    saved = client.patch(url + '/journal', body, format='json')
+    assert saved.status_code == 200, saved.json()
+    assert Payroll.objects.get(lesson_id=pk).payment == D('432')
+    assert client.patch(url + '/journal', body, format='json').status_code == 409
+    body['version'] = saved.json()['journal_version']
+    body['attendance'] = [dict(marks[0], present=True), {'student_id': 99999999, 'present': True}]
+    body['reset'] = True
+    assert client.patch(url + '/journal', body, format='json').status_code == 400
+    assert client.get(url).json()['journal_version'] == body['version']
+    reset = client.patch(url + '/journal', {'version': body['version'], 'reset': True}, format='json')
+    assert reset.status_code == 200
+    assert not Payroll.objects.get(lesson_id=pk).is_manual

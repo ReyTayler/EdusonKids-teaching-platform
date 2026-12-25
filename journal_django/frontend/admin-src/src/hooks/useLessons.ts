@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import type { Lesson, LessonFull, Paginated } from '../lib/types';
+import type { LessonHistoryRow } from '../lib/shared-types';
 
 // ── Для LessonGrid (client-side, фильтр по group_id / teacher_id) ──
 
@@ -48,6 +49,7 @@ export interface LessonsListParams {
 
 function buildLessonsQuery(p: LessonsListParams): string {
   const qs = new URLSearchParams();
+  qs.set('include_missed', '1');
   qs.set('page', String(p.page));
   qs.set('page_size', String(p.page_size));
   qs.set('sort_by', p.sort_by);
@@ -62,7 +64,7 @@ function buildLessonsQuery(p: LessonsListParams): string {
 export function useLessons(params: LessonsListParams) {
   return useQuery({
     queryKey: ['lessons', params],
-    queryFn: () => api<Paginated<Lesson>>('GET', `/api/admin/lessons?${buildLessonsQuery(params)}`),
+    queryFn: () => api<Paginated<LessonHistoryRow>>('GET', `/api/admin/lessons?${buildLessonsQuery(params)}`),
     placeholderData: keepPreviousData,
     staleTime: 30_000,
   });
@@ -103,6 +105,15 @@ export function useLessonMutations() {
     qc.invalidateQueries({ queryKey: ['group-plan'] });
   };
   return {
+    saveJournal: useMutation({
+      mutationFn: ({ id, body }: { id: number; body: Record<string, unknown> }) =>
+        api<LessonFull>('PATCH', `/api/admin/lessons/${id}/journal`, body),
+      onSuccess: (saved, { id }) => {
+        qc.setQueryData(['lessons', id, 'full'], saved);
+        qc.invalidateQueries({ queryKey: ['teacher-stats'] });
+        invalidate();
+      },
+    }),
     create: useMutation({
       mutationFn: (body: Record<string, unknown>) =>
         api<LessonFull>('POST', '/api/admin/lessons', body),

@@ -15,6 +15,7 @@ export interface PlanRow {
   teacher_id: number | null;
   teacher_name: string | null;
   status: OccStatus;
+  report_waiting?: boolean;
   fact_lesson_id: number | null;
   fact_date: string | null;      // фактическая дата проведения ('YYYY-MM-DD') или null
   record_url: string | null;     // ссылка на запись урока (из факта) или null
@@ -51,6 +52,7 @@ export function useGroupPlan(groupId: number) {
     queryFn: () => api<PlanRow[]>('GET', `/api/admin/groups/${groupId}/plan`),
     enabled: Number.isFinite(groupId) && groupId > 0,
     placeholderData: keepPreviousData,
+    refetchInterval: 30_000,
   });
 }
 
@@ -98,7 +100,8 @@ export function useGroupPlanCalendar(
         isHalf,
         isExtra: r.is_extra,
         status: r.status,
-        label: STATUS_LABELS[r.status] ?? '',
+        reportWaiting: r.report_waiting,
+        label: r.report_waiting ? 'Не был' : STATUS_LABELS[r.status] ?? '',
         movedFrom: r.moved_from_date,
         movedTo: null,
         students: [],

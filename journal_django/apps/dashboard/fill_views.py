@@ -20,6 +20,7 @@ from rest_framework.views import APIView
 from apps.core.pagination import StandardPagination
 from apps.core.permissions import IsManagerOrAdmin
 from apps.dashboard import fill_service
+from apps.scheduling.missed_lessons import open_reports
 
 _MAX_INT4 = 2147483647
 _SORT_DIRS = {'asc', 'desc'}
@@ -41,7 +42,14 @@ class UnfilledLessonsView(APIView):
         if sort_dir not in _SORT_DIRS:
             raise ValidationError(f"Invalid sort_dir '{sort_dir}'. Must be 'asc' or 'desc'.")
 
-        rows = fill_service.unfilled_lessons(teacher_id, sort_dir)
+        rows = fill_service.unfilled_lessons(teacher_id, sort_dir, include_blocked=True)
         paginator = StandardPagination()
         page = paginator.paginate_queryset(rows, request, view=self)
         return paginator.get_paginated_response(page)
+
+
+class LessonReportCountsView(APIView):
+    permission_classes = [IsManagerOrAdmin]
+
+    def get(self, request) -> Response:
+        return Response({'unfilled': fill_service.unfilled_count(), 'missed': open_reports(include_extra=True).count()})

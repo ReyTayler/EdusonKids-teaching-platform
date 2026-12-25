@@ -15,6 +15,7 @@ managed=True поверх настоящей Django-миграции (apps/sched
 from __future__ import annotations
 
 import pghistory
+from django.conf import settings
 from django.db import models
 
 from apps.scheduling.occurrences import (
@@ -24,6 +25,14 @@ from apps.scheduling.occurrences import (
 # Допустимые статусы планового занятия (константы из occurrences.py — единый
 # источник, не хардкодим строки повторно).
 STATUS_CHOICES = [PENDING, OVERDUE, DONE, CANCELLED, MOVED]
+
+
+class MissedLessonState(models.TextChoices):
+    OPEN = 'open', 'Ожидает решения'
+    CANCELLED = 'cancelled', 'Отменён'
+    MOVED = 'moved', 'Перенесён'
+    BURNED = 'burned', 'Сожжён'
+    WITHDRAWN = 'withdrawn', 'Отозван'
 
 
 @pghistory.track(
@@ -136,5 +145,68 @@ class PlannedLesson(models.Model):
                     models.Q(seq__isnull=True, lesson_number__isnull=True)
                     | models.Q(seq__isnull=False, lesson_number__isnull=False)
                 ),
+            ),
+        ]
+
+
+@pghistory.track(
+    pghistory.InsertEvent(), pghistory.UpdateEvent(), pghistory.DeleteEvent(),
+    exclude=['planned_lesson'],
+)
+class MissedLessonReport(models.Model):
+    """Учительский отчёт о встрече, которую должен обработать менеджер."""
+
+    group = models.ForeignKey('groups.Group', on_delete=models.PROTECT)
+    planned_lesson = models.ForeignKey(PlannedLesson, null=True, on_delete=models.SET_NULL)
+    teacher = models.ForeignKey('teachers.Teacher', on_delete=models.PROTECT)
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='+',
+    )
+    # Общая последовательность с проведёнными уроками, включая переносы.
+    meeting_id = models.IntegerField(
+        unique=True, editable=False,
+        db_default=models.expressions.RawSQL("nextval(pg_get_serial_sequence('lessons', 'id'))", []),
+    )
+    # Снимок назначения: отмена занятия сверх курса удаляет его из расписания.
+    assignment_id = models.PositiveIntegerField(null=True)
+    kind = models.CharField(max_length=12, default='course')
+    student = models.ForeignKey('students.Student', null=True, on_delete=models.PROTECT)
+    source_lesson_id = models.PositiveIntegerField(null=True)
+    expected_count = models.PositiveIntegerField(null=True)
+    original_date = models.DateField()
+    original_time = models.TimeField()
+    seq = models.PositiveIntegerField(null=True)
+    lesson_number = models.DecimalField(max_digits=5, decimal_places=1, null=True)
+    side = models.CharField(max_length=16)
+    comment = models.CharField(max_length=1000)
+    agreement = models.CharField(max_length=12)
+    proposed_date = models.DateField(null=True)
+    proposed_time = models.TimeField(null=True)
+    state = models.CharField(max_length=12, choices=MissedLessonState.choices,
+                             default=MissedLessonState.OPEN)
+    created_at = models.DateTimeField(auto_now_add=True)
+    resolved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='+',
+    )
+    resolved_at = models.DateTimeField(null=True)
+    resolution_note = models.CharField(max_length=1000, blank=True)
+    cancellation = models.ForeignKey(
+        'cancellations.LessonCancellation', null=True, on_delete=models.SET_NULL,
+    )
+    target_date = models.DateField(null=True)
+    target_time = models.TimeField(null=True)
+
+    class Meta:
+        db_table = 'missed_lesson_reports'
+        indexes = [models.Index(fields=['state', 'created_at', 'id'], name='missed_lesson_queue_idx')]
+        constraints = [
+            models.UniqueConstraint(
+                fields=['assignment_id'],
+                condition=models.Q(state=MissedLessonState.OPEN, assignment_id__isnull=False),
+                name='missed_open_assignment_uq',
+            ),
+            models.UniqueConstraint(
+                fields=['group', 'original_date', 'original_time'],
+                condition=models.Q(state=MissedLessonState.OPEN, assignment_id__isnull=True), name='missed_lesson_open_slot_uq',
             ),
         ]

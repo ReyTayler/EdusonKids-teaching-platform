@@ -1,3 +1,4 @@
+import { looksLikeUrl } from './recordUrl';
 import { useId, useMemo, useRef, useState } from 'react';
 import { Modal } from '../ui/Modal';
 import { Field } from '@shared/components/form/Field';
@@ -12,7 +13,7 @@ import { useGroupDirections } from '../../hooks/useGroupDirections';
 import { isoDate, todayMsk } from '../../lib/dates';
 import { fmtNum, getCourseLimit, isHalfLesson, lessonNumber } from '../../lib/teacher-calc';
 import { formatMoney } from '../../lib/money';
-import type { GroupData, SubmitPayload, SubmitResult } from '../../lib/types';
+import type { GroupData, PlannedReportSnapshot, SubmitPayload, SubmitResult } from '../../lib/types';
 import { ScaleField, YesNoField, FeedbackQuestion } from './FeedbackFields';
 
 const COMMENT_MAX = 5000;
@@ -46,22 +47,6 @@ function parseFeedbackErrors(details: unknown): { fields: FbErrors; general: str
 
 const RECORD_URL_REQUIRED = 'Вставьте ссылку на запись урока.';
 const RECORD_URL_INVALID = 'Нужна ссылка на запись: адрес вида https://…';
-
-/**
- * Ссылка на запись урока: обязательность — правило школы с исключениями
- * (groupData.recordUrlRequired), а вот формат проверяется всегда, если ссылка
- * введена. Те же условия, что на сервере (teacher_spa/serializers.py,
- * validate_recordUrl): только http(s) и домен с точкой. Сервер проверяет всё
- * равно — это слой UX.
- */
-function looksLikeUrl(value: string): boolean {
-  try {
-    const u = new URL(value);
-    return (u.protocol === 'http:' || u.protocol === 'https:') && u.hostname.includes('.');
-  } catch {
-    return false;
-  }
-}
 
 /** Ошибка поля recordUrl из 400 «Validation failed»; null — её нет. */
 function parseRecordUrlError(details: unknown): string | null {
@@ -117,6 +102,9 @@ export function LessonForm({
   initialDate,
   plannedLessonId,
   plannedLessonNumber,
+  expected,
+  onPlanConflict,
+  reportBlocked,
   isSubstitution,
   onClose,
 }: {
@@ -136,6 +124,9 @@ export function LessonForm({
   /** Номер урока по плану (Occurrence.lessonNumber) — показываем его вместо
    *  расчёта по прогрессу, чтобы превью совпадало с тем, что запишет сервер. */
   plannedLessonNumber?: number | null;
+  expected?: PlannedReportSnapshot;
+  onPlanConflict?: () => void;
+  reportBlocked?: boolean;
   isSubstitution?: boolean;
   onClose: () => void;
 }) {
@@ -284,7 +275,7 @@ export function LessonForm({
   const noOnePresent = presentCount === 0;
 
   const handleSubmit = () => {
-    if (limitExceeded || noOnePresent || submitLesson.isPending) return;
+    if (limitExceeded || noOnePresent || submitLesson.isPending || reportBlocked) return;
     // Блок обратной связи не заполнен: кнопка выглядит неактивной, но клик по ней
     // показывает, чего именно не хватает, и ведёт к первому пустому полю.
     if (!formComplete) {
@@ -299,7 +290,8 @@ export function LessonForm({
 
     const payload: SubmitPayload = {
       group,
-      date,
+      date: expected?.date ?? date,
+      expected,
       students: groupData.students.map((s) => ({ id: s.id, name: s.name, present: presentOf(s.id) })),
       feedback: {
         understanding: understanding as number,
@@ -366,6 +358,7 @@ export function LessonForm({
             focusRecord();
           } else {
             setSubmitError(err.message);
+            if (err.status === 409) onPlanConflict?.();
           }
         } else {
           // Сетевой сбой без ответа сервера — та же неизвестность, что и таймаут.
@@ -387,7 +380,7 @@ export function LessonForm({
     >
       {/* Дата урока = дата занятия по расписанию, менять руками нельзя (иначе штраф за просрочку можно обойти). */}
       <Field label="Дата урока">
-        <DateInput value={date} onChange={(e) => setDate(e.target.value)} disabled />
+        <DateInput value={expected?.date ?? date} onChange={(e) => setDate(e.target.value)} disabled />
       </Field>
 
       <div>
@@ -582,7 +575,7 @@ export function LessonForm({
           // Не disabled, а aria-disabled: клик по неготовой форме должен подсветить
           // пустые поля и увести фокус к первому, а disabled-кнопка клика не получает.
           aria-disabled={!formComplete || undefined}
-          disabled={limitExceeded || noOnePresent || submitLesson.isPending}
+          disabled={limitExceeded || noOnePresent || submitLesson.isPending || reportBlocked}
           onClick={handleSubmit}
         >
           {submitLesson.isPending ? 'Сохранение…' : 'Сохранить урок'}

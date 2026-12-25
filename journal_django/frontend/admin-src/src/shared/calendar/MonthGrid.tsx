@@ -1,11 +1,14 @@
+import { TeacherLessonContent } from './TeacherLessonContent';
 import type { Occurrence } from './types';
 import { addDays, isoDate, sameDay, mondayOfWeek } from './lib';
+import { MissedMark } from './StatusPill';
 
 const DAY_SHORT = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 const MAX_VISIBLE = 3;
 
 /** Месячная сетка (десктоп/планшет) — 6 недель × 7 дней, «хвосты» соседних месяцев приглушены. */
 export function MonthGrid({
+  teacherView = false,
   monthAnchor,
   lessonsByDate,
   today,
@@ -13,6 +16,7 @@ export function MonthGrid({
   resolveColor,
 }: {
   /** Первое число видимого месяца (UTC-полночь). */
+  teacherView?: boolean;
   monthAnchor: Date;
   /** Дата ('YYYY-MM-DD') → уроки этого дня, уже отфильтрованные по направлению. */
   lessonsByDate: Map<string, Occurrence[]>;
@@ -34,7 +38,7 @@ export function MonthGrid({
   });
 
   return (
-    <div className="month-wrap">
+    <div className={teacherView ? 'month-wrap teacher-month' : 'month-wrap'}>
       <div className="month-head">
         {DAY_SHORT.map((d) => (
           <div key={d} className="month-col-head">{d}</div>
@@ -56,19 +60,29 @@ export function MonthGrid({
                   {visible.map((occ, i) => (
                     <div
                       key={`${occ.group}-${occ.date}-${occ.time}-${i}`}
-                      className={`month-chip${occ.status === 'overdue' ? ' overdue' : ''}${occ.status === 'done' ? ' done' : ''}${occ.status === 'cancelled' ? ' cancelled' : ''}${occ.isExtra || occ.extraLessonId ? ' makeup' : ''}`}
+                      className={`month-chip${occ.reportWaiting ? ' missed' : occ.status === 'overdue' ? ' overdue' : ''}${occ.status === 'done' ? ' done' : ''}${occ.status === 'cancelled' ? ' cancelled' : ''}${occ.isExtra || occ.extraLessonId ? ' makeup' : ''}`}
                       style={{ ['--subject-color' as any]: resolveColor(occ) }}
                       onClick={(e) => onSelect(occ, e)}
                       role="button"
                       tabIndex={0}
                       onKeyDown={(e) => { if (e.key === 'Enter') onSelect(occ, e); }}
-                      title={occ.status === 'moved' || occ.status === 'cancelled' ? occ.label : undefined}
+                      title={occ.reportWaiting || occ.status === 'moved' || occ.status === 'cancelled' ? occ.label : undefined}
                     >
-                      <span className="month-chip-time">{occ.time ?? '—'}</span>
-                      <span className="month-chip-title">
-                        {occ.movedFrom && <span className="cal-moved" title={`Перенесён с ${occ.movedFrom}`} aria-label="перенесён">↪ </span>}
-                        {occ.groupDisplay}
-                      </span>
+                      {teacherView ? (
+                        <>
+                          {!occ.reportWaiting && occ.movedFrom && <span className="cal-moved" title={occ.movedFrom}>↪</span>}
+                          <TeacherLessonContent occ={occ} showReport />
+                        </>
+                      ) : (
+                        <>
+                          <span className="month-chip-time">{occ.time ?? '—'}</span>
+                          <span className="month-chip-title">
+                            {!occ.reportWaiting && occ.movedFrom && <span className="cal-moved" title={`Перенесён с ${occ.movedFrom}`} aria-label="перенесён">↪ </span>}
+                            {occ.groupDisplay}
+                          </span>
+                        </>
+                      )}
+                      {occ.reportWaiting && <MissedMark />}
                     </div>
                   ))}
                   {rest > 0 && <div className="month-more">+{rest} ещё</div>}

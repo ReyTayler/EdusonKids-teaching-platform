@@ -20,6 +20,9 @@ RULES: list[tuple[str, re.Pattern, str]] = [
     ('POST', re.compile(r'^/api/admin/groups/\d+/plan/\d+/reschedule$'), 'plan.reschedule'),
     ('POST', re.compile(r'^/api/admin/groups/\d+/plan/\d+/change-teacher$'), 'plan.change_teacher'),
     ('POST', re.compile(r'^/api/admin/groups/\d+/plan/\d+/cancel$'), 'plan.cancel'),
+    ('POST', re.compile(r'^/api/extra-reports/\d+$'), 'lesson.report_missed'),
+    ('POST', re.compile(r'^/api/lesson-reports/\d+/missed$'), 'lesson.report_missed'),
+    ('POST', re.compile(r'^/api/admin/dashboard/missed-lessons/\d+/resolve$'), 'lesson.resolve_missed'),
     # groups
     ('POST', re.compile(r'^/api/admin/groups/\d+/schedule-change$'), 'group.schedule_change'),
     ('PATCH', re.compile(r'^/api/admin/groups/\d+/lesson-skips$'), 'group.lesson_skip'),

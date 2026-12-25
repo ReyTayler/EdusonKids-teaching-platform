@@ -20,16 +20,16 @@ export default function SubscriptionsPage() {
       <PageHeader
         title="Абонементы и скидки"
         actions={
-          <div className="segmented" role="group" aria-label="Раздел">
+          <div className="tabs__list" role="group" aria-label="Раздел">
             <button
               type="button"
-              className={`segmented__btn${tab === 'subscriptions' ? ' is-active' : ''}`}
+              className={`tabs__tab${tab === 'subscriptions' ? ' is-active' : ''}`}
               aria-pressed={tab === 'subscriptions'}
               onClick={() => setTab('subscriptions')}
             >Абонементы</button>
             <button
               type="button"
-              className={`segmented__btn${tab === 'discounts' ? ' is-active' : ''}`}
+              className={`tabs__tab${tab === 'discounts' ? ' is-active' : ''}`}
               aria-pressed={tab === 'discounts'}
               onClick={() => setTab('discounts')}
             >Скидки</button>

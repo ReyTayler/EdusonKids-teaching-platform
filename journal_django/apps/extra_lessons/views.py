@@ -229,6 +229,8 @@ class TeacherExtraLessonRecordView(APIView):
                 teacher_id=request.user.teacher_id,
                 present=v['present'],
                 record_url=v.get('record_url') or None,
+                expected_date=v.get('expected_date'),
+                expected_time=v.get('expected_time'),
                 request=request,
             )
         except NotTeachersAssignment as e:

@@ -51,6 +51,7 @@ TRACKED: dict[str, TrackedModel] = {
     'groups.GroupScheduleSlot':       TrackedModel('schedule_slot', True, 30),
     'memberships.GroupMembership':    TrackedModel('membership', True, 30),
     'scheduling.PlannedLesson':       TrackedModel('planned_lesson', True, 30),
+    'scheduling.MissedLessonReport':  TrackedModel('missed_lesson_report', False, 35),
     'lessons.Lesson':                 TrackedModel('lesson', True, 40),
     'lessons.LessonAttendance':       TrackedModel('attendance', True, 50,
                                                    identity=('lesson_id', 'student_id')),

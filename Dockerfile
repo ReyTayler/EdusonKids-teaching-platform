@@ -1,20 +1,7 @@
 # syntax=docker/dockerfile:1
 #
-# Образы Eduson Kids. Одна сборка — четыре этапа (multi-stage), три итоговых образа:
-#
-#   front — собирает оба SPA (Node.js нужен ТОЛЬКО здесь, в итоговые образы не попадает);
-#   app   — Django + gunicorn: Python 3.11 и зависимости, без Node.js и без исходников фронта;
-#           тот же образ запускает migrate, worker и beat (разные команды в compose);
-#   web   — nginx: раздаёт собранный фронт и проксирует /api в app;
-#   bot   — Telegram-бот (platform/bot): отдельный лёгкий образ без Django и без фронта.
-#
-# Собирается из корня репозитория (контекст = platform/):
-#   docker build --target app -t eduson-app .
-#   docker build --target web -t eduson-web .
-#   docker build --target bot -t eduson-bot .
-# Обычно — через compose: docker compose -f deploy/docker/compose.staging.yml build
-# (бот вне профиля не собирается: docker compose ... --profile bot build bot)
-#
+# Production: docker build --target platform -t eduson-prod:<git-sha> .
+# Для staging доступны отдельные цели app, web и bot.
 # Порядок слоёв: сначала то, что меняется редко (зависимости), потом код. Docker
 # переиспользует закешированные слои, пока их вход не изменился, поэтому правка
 # кода не переустанавливает пакеты.
@@ -150,3 +137,18 @@ COPY --chown=eduson:eduson bot/bot ./bot
 USER eduson
 # Логи — в stdout, их собирает Docker (ротация — в compose, логгинг по умолчанию).
 CMD ["python", "main.py"]
+
+
+# Один релиз для всех прикладных процессов production.
+FROM app AS platform
+USER root
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends nginx-light \
+ && rm -rf /var/lib/apt/lists/* /etc/nginx/sites-enabled/default
+COPY --from=web /app/frontend/ /app/frontend/
+COPY --from=web /etc/nginx/snippets/ /etc/nginx/snippets/
+# У бота своя версия httpx. Только процесс бота добавляет этот путь в PYTHONPATH.
+COPY --from=bot /usr/local/lib/python3.11/site-packages/ /bot/vendor/
+COPY --from=bot /bot/ /bot/
+COPY deploy/scripts/telegram-relay.py /relay.py
+USER eduson

@@ -24,7 +24,7 @@ x-logging: &logging
 
 x-app: &app-common
   logging: *logging
-  image: eduson-prod-app:${TAG:?TAG не задан в .env}
+  image: eduson-prod:${TAG:?TAG не задан в .env}
   env_file: app.env
   volumes:
     - media:/srv/media
@@ -133,8 +133,10 @@ services:
     restart: unless-stopped
 
   web:
+    user: root
+    command: ["nginx", "-g", "daemon off;"]
     logging: *logging
-    image: eduson-prod-web:${TAG:?TAG не задан в .env}
+    image: eduson-prod:${TAG:?TAG не задан в .env}
     depends_on:
       app:
         condition: service_healthy
@@ -150,13 +152,25 @@ services:
     cpus: 0.25
     restart: unless-stopped
 
+  telegram-relay:
+    image: eduson-prod:${TAG:?TAG не задан в .env}
+    logging: *logging
+    command: ["python", "/relay.py"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
   bot:
     logging: *logging
     # Long polling: TELEGRAM_API_BASE + опциональный HTTPS_PROXY в bot.env; входящих портов нет.
     # Токеном опрашивать Telegram может только один процесс.
-    image: eduson-prod-bot:${TAG:?TAG не задан в .env}
+    image: eduson-prod:${TAG:?TAG не задан в .env}
+    working_dir: /bot
+    command: ["python", "main.py"]
     env_file: bot.env
     environment:
+      PYTHONPATH: /bot/vendor
       TZ: Europe/Moscow
     depends_on:
       app:

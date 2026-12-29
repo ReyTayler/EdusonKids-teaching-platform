@@ -469,7 +469,7 @@ export function CalendarView({
             : effectiveView === 'week'
             ? <WeekGrid showReport={role === 'teacher' || role === 'admin'} lessonCards={role === 'teacher' || role === 'admin'} monday={monday} occurrences={timedLessons} today={today} onSelect={handleSelect} resolveColor={colorOf} availability={availability} />
             : effectiveView === 'month'
-            ? <MonthGrid teacherView={role === 'teacher'} monthAnchor={monthAnchor} lessonsByDate={monthLessonsByDate} today={today} onSelect={handleSelect} resolveColor={colorOf} />
+            ? <MonthGrid lessonCards={role === 'teacher' || role === 'admin'} monthAnchor={monthAnchor} lessonsByDate={monthLessonsByDate} today={today} onSelect={handleSelect} resolveColor={colorOf} />
             : <DayList showReport={role === 'teacher'} adminView={role === 'admin'} monday={monday} occurrences={lessons} today={today} onSelect={handleSelect} resolveColor={colorOf} />}
 
           {effectiveView === 'week' && noTimeLessons.length > 0 && (

@@ -82,6 +82,7 @@ class RateVersionWriteSerializer(serializers.Serializer):
     cancel_value = _money_field()
     penalty_enabled = serializers.BooleanField(required=False)
     penalty_mode = serializers.ChoiceField(choices=['per_lesson', 'per_student'], required=False)
+    missed_penalty_amount = _money_field(required=False)
     penalty_amount = _money_field(required=False)
     directions = RateDirectionInputSerializer(many=True, required=False)
 

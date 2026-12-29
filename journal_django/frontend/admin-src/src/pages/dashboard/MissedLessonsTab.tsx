@@ -156,7 +156,7 @@ function ReportDialog({ report, onClose, onResolved }: { report: Report; onClose
     },
   });
   const choose = (next: Action) => { setError(''); setAction(next); };
-  const canSave = action != null && (action !== 'move' || (!!date && !!time)) &&
+  const canSave = action != null && (!report.needs_review || action === 'withdraw') && (action !== 'move' || (!!date && !!time)) &&
     (individual || action === 'withdraw' ? !!note.trim()
       : reasons.some(item => String(item.id) === reason) && (report.side !== 'client' || !!notified));
 
@@ -212,21 +212,23 @@ function ReportDialog({ report, onClose, onResolved }: { report: Report; onClose
         {report.needs_review && <Field label="Требуется сверка" full>
           Исходная встреча изменилась. Сверьте план в <a href={`/admin/groups/${report.group_id}?tab=schedule`}>карточке группы</a>.
         </Field>}
-        {report.state === 'open' && !report.needs_review && !alreadyResolved && <>
+        {report.state === 'open' && !alreadyResolved && <>
           <Field label="Решение менеджера" full>
             <div className="missed-actions">
-              {report.kind === 'makeup' ? (
-                <Button className="missed-action missed-action--burn" iconLeft={<Flame size={16} aria-hidden />}
-                  aria-pressed={action === 'burn'} onClick={() => choose('burn')}>Сжечь</Button>
-              ) : (<Button className="missed-action missed-action--cancel" iconLeft={<Ban size={15} aria-hidden />}
-                aria-pressed={action === 'cancel'} onClick={() => choose('cancel')}>Отменить</Button>)}
-              <Button className="missed-action missed-action--move" iconLeft={<CalendarClock size={15} aria-hidden />}
-                aria-pressed={action === 'move'} onClick={() => choose('move')}>Перенести</Button>
+              {!report.needs_review && <>
+                {report.kind === 'makeup' ? (
+                  <Button className="missed-action missed-action--burn" iconLeft={<Flame size={16} aria-hidden />}
+                    aria-pressed={action === 'burn'} onClick={() => choose('burn')}>Сжечь</Button>
+                ) : (<Button className="missed-action missed-action--cancel" iconLeft={<Ban size={15} aria-hidden />}
+                  aria-pressed={action === 'cancel'} onClick={() => choose('cancel')}>Отменить</Button>)}
+                <Button className="missed-action missed-action--move" iconLeft={<CalendarClock size={15} aria-hidden />}
+                  aria-pressed={action === 'move'} onClick={() => choose('move')}>Перенести</Button>
+              </>}
               <Button className="missed-action missed-action--withdraw" iconLeft={<RotateCcw size={15} aria-hidden />}
                 aria-pressed={action === 'withdraw'} onClick={() => choose('withdraw')}>Отозвать сигнал</Button>
             </div>
           </Field>
-          {action && <>
+          {action && (!report.needs_review || action === 'withdraw') && <>
             {individual || action === 'withdraw' ? <>
               {action === 'burn' && <div className="signal-burn field--full" role="alert">
                 <Flame size={18} aria-hidden />

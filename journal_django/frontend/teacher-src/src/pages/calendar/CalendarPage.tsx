@@ -1,3 +1,4 @@
+import { Agenda } from './Agenda';
 import { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCalendar } from '../../hooks/useCalendar';
@@ -33,7 +34,19 @@ interface MenuState {
  * (LessonPopup). Для чужой группы (замена, назначенная админом через «Сменить
  * преподавателя») данных в /api/getData нет — форма лениво тянет /api/getAllData.
  */
+const AGENDA_KEY = 'teacher:agenda-collapsed';
+
 export default function CalendarPage() {
+  const [collapsed, setCollapsed] = useState(() => {
+    try { return localStorage.getItem(AGENDA_KEY) === '1'; } catch { return false; }
+  });
+  const toggleLabel = collapsed ? 'Развернуть панель событий и отчётов' : 'Свернуть панель событий и отчётов';
+  function toggleAgenda() {
+    const next = !collapsed;
+    setCollapsed(next);
+    try { localStorage.setItem(AGENDA_KEY, next ? '1' : '0'); } catch { /* Storage unavailable. */ }
+  }
+
   const navigate = useNavigate();
   const [range, setRange] = useState(() => {
     const monday = currentMondayMsk();
@@ -60,19 +73,31 @@ export default function CalendarPage() {
 
   return (
     <>
-      <CalendarView
-        occurrences={data?.occurrences ?? []}
-        unscheduled={data?.unscheduled ?? []}
-        availability={isPlaceholderData ? null : data?.availability ?? null}
-        isLoading={isLoading}
-        isError={isError}
-        isFetching={isFetching}
-        onVisibleRangeChange={onVisibleRangeChange}
-        onOccurrenceMenu={onOccurrenceMenu}
-        role="teacher"
-        showLegend={false}
-        views={TEACHER_CALENDAR_VIEWS}
-      />
+      <div className={collapsed ? "teacher-calendar agenda-collapsed" : "teacher-calendar"}>
+        <CalendarView
+          occurrences={data?.occurrences ?? []}
+          unscheduled={data?.unscheduled ?? []}
+          availability={isPlaceholderData ? null : data?.availability ?? null}
+          isLoading={isLoading}
+          isError={isError}
+          isFetching={isFetching}
+          onVisibleRangeChange={onVisibleRangeChange}
+          onOccurrenceMenu={onOccurrenceMenu}
+          role="teacher"
+          headExtra={
+            <button type="button" className="t-icon-btn agenda-toggle" onClick={toggleAgenda}
+              title={toggleLabel} aria-label={toggleLabel} aria-expanded={!collapsed} aria-controls="teacher-agenda">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d={collapsed ? 'm15 6-6 6 6 6' : 'm9 6 6 6-6 6'} />
+              </svg>
+            </button>
+          }
+          showLegend={false}
+          views={TEACHER_CALENDAR_VIEWS}
+        />
+        <Agenda collapsed={collapsed} onOpen={setDetails} onReport={setMarking} />
+      </div>
 
       {menu && (
         <OccurrenceMenu

@@ -138,6 +138,7 @@ class PayRateVersion(models.Model):
     penalty_enabled = models.BooleanField(default=False)
     penalty_mode = models.TextField(choices=PenaltyMode.choices,
                                     default=PenaltyMode.PER_LESSON)
+    missed_penalty_amount = models.DecimalField(max_digits=10, decimal_places=2, default=40)
     penalty_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     # SET_NULL: удаление учётки не должно уносить ставки, по которым считаны деньги.
     created_by = models.ForeignKey(
@@ -170,6 +171,10 @@ class PayRateVersion(models.Model):
             models.CheckConstraint(
                 name='payroll_rate_versions_penalty_mode_check',
                 condition=models.Q(penalty_mode__in=['per_lesson', 'per_student']),
+            ),
+            models.CheckConstraint(
+                name='payroll_missed_penalty_nonnegative',
+                condition=models.Q(missed_penalty_amount__gte=0),
             ),
             models.CheckConstraint(
                 name='payroll_rate_versions_penalty_amount_check',

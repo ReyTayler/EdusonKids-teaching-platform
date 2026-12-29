@@ -427,12 +427,16 @@ def payroll_for_month(teacher_id: int, month: str) -> dict:
     отмены (CancellationPay, месяц по lesson_date отмены) — тот же итог, что
     sum_payment в сводке раздела «Зарплата» (apps.payroll.repository.payroll_summary),
     иначе плитка «Начислено» на карточке разойдётся с ведомостью. penalty —
-    только уроки: у начисления за отмену штрафа нет.
+    штрафы за поздние отчёты «Был» и «Не был».
     """
+    from django.db.models import Subquery
+    from apps.payroll.missed import charges
     from apps.payroll.models import CancellationPay, Payroll
 
     money = DecimalField(max_digits=20, decimal_places=2)
     date_from, date_to = month_bounds(month)
+    missed = (charges().filter(teacher_id=teacher_id, original_date__range=(date_from, date_to))
+              .values('teacher_id').annotate(total=Sum('late_penalty')).values('total'))
     cancellations = (
         CancellationPay.objects
         .filter(teacher_id=teacher_id, lesson_date__gte=date_from, lesson_date__lte=date_to)
@@ -448,8 +452,8 @@ def payroll_for_month(teacher_id: int, month: str) -> dict:
         .aggregate(
             payment=Coalesce(Sum('payment'), Value(Decimal('0')),
                              output_field=DecimalField(max_digits=20, decimal_places=2)),
-            penalty=Coalesce(Sum('penalty'), Value(Decimal('0')),
-                             output_field=DecimalField(max_digits=20, decimal_places=2)),
+            penalty=Coalesce(Sum('penalty'), Value(Decimal('0')), output_field=money)
+                    + Coalesce(Subquery(missed), Value(Decimal('0')), output_field=money),
         )
     )
     return {'payment': row['payment'] + cancellations['payment'], 'penalty': row['penalty']}

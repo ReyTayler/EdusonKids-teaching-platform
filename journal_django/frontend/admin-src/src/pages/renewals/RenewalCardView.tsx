@@ -30,12 +30,7 @@ export function RenewalCardContent({ card }: { card: RenewalCard }) {
         >
           {stuck ? `Зависла ${card.days_in_stage} дн.` : `В стадии ${card.days_in_stage} дн.`}
         </span>
-        {/* Баланс — оплаченные минус посещённые уроки. Два разных сигнала, и
-            путать их нельзя: нулевой баланс — это «пора продлевать», а долг —
-            «уже занимается в минус». Положительный баланс не показываем вовсе:
-            запас уроков есть, действие не требуется. Без гарда оплат (школа не
-            ведёт оплаты в платформе) баланс ничего не значит — не показываем. */}
-        {!card.payment_guard ? null : card.balance < 0 ? (
+        {card.balance < 0 ? (
           <span className="renewal-card__debt">
             Долг {fmtLessons(-card.balance)} ур.
           </span>

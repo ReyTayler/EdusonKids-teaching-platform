@@ -294,6 +294,11 @@ def test_assignment_reports(signal_absence, payroll_rates, kind, action, api_cli
             assert row.scheduled_time == time(14) and row.status == MAKEUP_SCHEDULED
             assert teacher_client.post(url, data, format='json').status_code == 409
             stale = {'present': True, 'expected_date': expected['date'], 'expected_time': expected['time']}
-            assert teacher_client.post(f'/api/extra-lessons/{row.pk}/record', stale, format='json').status_code == 409
+            record_url = f'/api/extra-lessons/{row.pk}/record'
+            assert teacher_client.post(record_url, stale, format='json').status_code == 409
+            early = teacher_client.post(record_url, {'present': True}, format='json')
+            assert early.status_code == 409 and early.json()['code'] == 'assignment_not_started'
+            row.refresh_from_db()
+            assert row.fact_lesson_id is None
         else:
             assert repository.unfilled_extra_queryset(now.date()).filter(pk=row.pk).exists()

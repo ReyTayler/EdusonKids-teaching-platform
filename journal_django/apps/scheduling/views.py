@@ -76,6 +76,9 @@ class CalendarView(APIView):
     permission_classes = [IsTeacher]
 
     def get(self, request: Request) -> Response:
+        if request.query_params.get('agenda') == '1':
+            return Response(services.teacher_agenda(request.user.teacher_id))
+
         window = _parse_window(request)
         if isinstance(window, Response):
             return window

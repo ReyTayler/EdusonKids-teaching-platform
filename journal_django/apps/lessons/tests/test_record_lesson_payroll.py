@@ -385,11 +385,19 @@ def test_lesson_date_patch_recomputes_cabinet_penalty(school, payroll_rates):
     assert Payroll.objects.get(lesson_id=lesson_id).penalty == D('0.00')
 
 
-def test_journal_save_and_rollback(school, payroll_rates, superadmin_client):
+def test_journal_save_and_rollback(school, payroll_rates, superadmin_client, admin_client):
     pk = _record(school, present=(True, False, False))['lesson_id']
     url = f'{BASE_URL}/{pk}'
     client = superadmin_client
     version = client.get(url).json()['journal_version']
+    detail = admin_client.get(url).json()
+    assert detail['payroll'] is None
+    assert admin_client.get(f'{url}/journal?present=2').status_code == 403
+    changes = {'version': detail['journal_version'], 'payroll': {'payment': '715.00'}}
+    assert admin_client.patch(url + '/journal', changes, format='json').status_code == 403
+    nested = {'version': detail['journal_version'], 'payroll.payment': '715.00'}
+    assert admin_client.patch(url + '/journal', nested, format='multipart').status_code == 415
+    assert client.get(url).json()['journal_version'] == version
     first, second, _ = school['students']
     preview = client.get(f'{url}/journal?present=2')
     assert preview.status_code == 200

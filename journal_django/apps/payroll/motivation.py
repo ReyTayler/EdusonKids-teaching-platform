@@ -92,6 +92,7 @@ _VERSION_CONSTRAINTS = {
     'payroll_rate_versions_cancel_mode_check': ('cancel_mode', UNKNOWN_MODE),
     'payroll_rate_versions_cancel_value_check': ('cancel_value', CANCEL_PERCENT_LIMIT),
     'payroll_rate_versions_penalty_mode_check': ('penalty_mode', UNKNOWN_MODE),
+    'payroll_missed_penalty_nonnegative': ('missed_penalty_amount', NEGATIVE_AMOUNT),
     'payroll_rate_versions_penalty_amount_check': ('penalty_amount', NEGATIVE_AMOUNT),
     'payroll_rate_directions_rates_check': ('directions', NEGATIVE_AMOUNT),
     'payroll_rate_directions_version_direction_uniq': ('directions', DUPLICATE_DIRECTION),
@@ -104,7 +105,7 @@ _PERSONAL_CONSTRAINTS = {
 }
 
 _VERSION_FIELDS = ('effective_from', 'group_rate', 'individual_rate', 'cancel_mode',
-                   'cancel_value', 'penalty_enabled', 'penalty_mode', 'penalty_amount')
+                   'cancel_value', 'penalty_enabled', 'penalty_mode', 'penalty_amount', 'missed_penalty_amount')
 
 # Сгорание не оплачивается при любой ставке (engine.BURNED) — в «уроках без
 # ставки» оно только пугало бы лишним числом.

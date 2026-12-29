@@ -306,3 +306,136 @@ def test_signal_search_and_manager_name(school):
     assert manager.get(url, {**processed, 'decision': 'cancelled'}).json()['total'] == 0
     assert manager.get(url, {**processed, 'decision': 'withdrawn'}).json()['total'] == 0
     assert manager.get(url, {'decision': 'invalid'}).status_code == 400
+
+
+def test_concurrent_signal_retries_create_single_report(school):
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with transaction.atomic():
+            pk, _ = submit_signal(school)
+            other = concurrent_request(pool, school.teacher, school.missed_url, school.missed_data)
+        status, response = other.result(timeout=10)
+    assert status == 200 and response['id'] == pk
+    assert MissedLessonReport.objects.filter(group=school.group).count() == 1
+
+
+def test_changed_slot_can_be_reviewed_and_withdrawn(school):
+    pk, url = submit_signal(school)
+    manager = api(school.manager)
+    school.earlier.scheduled_time = time(9)
+    school.earlier.save(update_fields=['scheduled_time'])
+    teacher = api(school.teacher)
+    changed = dict(school.missed_data, expected=missed_lessons.snapshot(school.earlier))
+    assert teacher.post(school.missed_url, changed, format='json').status_code == 409
+    held = teacher.post('/api/submitLesson', school.held_data(school.earlier), format='json')
+    assert held.status_code == 409
+    assert manager.get(f'/api/admin/dashboard/missed-lessons/{pk}').json()['needs_review']
+    assert manager.post(url, school.decision, format='json').status_code == 409
+    assert manager.post(url, {'action': 'withdraw', 'note': 'Исправлено расписание'},
+                        format='json').status_code == 200
+    school.earlier.refresh_from_db()
+    assert school.earlier.scheduled_time == time(9)
+    assert MissedLessonReport.objects.get(pk=pk).state == 'withdrawn'
+    assert not LessonCancellation.objects.filter(group=school.group).exists()
+
+
+def test_legacy_submit_checks_substitution_start_and_roster(school, monkeypatch):
+    teacher = api(school.teacher)
+    body = school.held_data(school.earlier)
+    body.pop('expected')
+    body.pop('plannedLessonId')
+    other = Teacher.objects.create(name='Преподаватель по замене', created_at=msk_now())
+    school.earlier.substitute_teacher = other
+    school.earlier.save(update_fields=['substitute_teacher'])
+    assert teacher.post('/api/submitLesson', body, format='json').status_code == 403
+    school.earlier.substitute_teacher = None
+    school.earlier.save(update_fields=['substitute_teacher'])
+    attendance = body['students']
+    duplicate = dict(body, students=[*attendance, {'name': attendance[0]['name'], 'present': True}])
+    assert teacher.post('/api/submitLesson', duplicate, format='json').status_code == 409
+    school.earlier.scheduled_date = msk_now().date()
+    school.earlier.save(update_fields=['scheduled_date'])
+    monkeypatch.setattr('apps.teacher_spa.services.msk_now', lambda: msk_now().replace(hour=9))
+    body['date'] = school.earlier.scheduled_date.isoformat()
+    result = teacher.post('/api/submitLesson', body, format='json')
+    assert 'ещё не наступило' in result.json()['error']
+    assert not Lesson.objects.filter(group=school.group).exists()
+
+
+def test_open_report_blocks_admin_creation_even_if_number_or_date_differs(school):
+    _, decision = submit_signal(school)
+    admin = Account.objects.create(role='admin', email='review-admin@example.test')
+    client = api(admin)
+    course = school.earlier
+    body = {
+        'lesson_date': course.scheduled_date.isoformat(), 'group_id': school.group.id,
+        'teacher_id': course.teacher_id, 'lesson_number': float(course.lesson_number),
+        'lesson_duration_minutes': 60, 'attendance': [{
+            'student_id': school.held_data(course)['students'][0]['id'], 'present': True,
+        }],
+    }
+    for changes in ({}, {'lesson_number': 99}, {'lesson_date': school.later.scheduled_date.isoformat()}):
+        response = client.post('/api/admin/lessons', {**body, **changes}, format='json')
+        assert response.status_code == 409, response.json()
+    assert not Lesson.objects.filter(group=school.group).exists()
+    assert api(school.teacher).post(decision, school.decision, format='json').status_code == 403
+
+
+def test_late_report_after_withdrawal_is_charged_once(school):
+    from apps.payroll import repository, services
+    from apps.payroll.models import PayRateVersion, Payroll
+    from apps.payroll.recalc import recalculate
+    from apps.teachers.stats import payroll_for_month
+
+    day = school.earlier.scheduled_date
+    month = day.strftime('%Y-%m')
+    teacher_id = school.teacher.teacher_id
+    PayRateVersion.objects.create(effective_from=day, group_rate=300, individual_rate=500,
+                                  cancel_mode='fixed', cancel_value=0,
+                                  penalty_enabled=True, penalty_mode='per_student', penalty_amount='65.50')
+    pk, url = submit_signal(school)
+    assert submit_signal(school)[0] == pk
+    assert repository.payroll_summary(teacher_id, day, day)[0]['sum_penalty'] == 40
+    assert payroll_for_month(teacher_id, month)['penalty'] == 40
+    assert float(services.my_payroll_month(teacher_id, month)['totals']['net']) == -40
+    entries = list(repository.payroll_entries(filters={'teacher_id': teacher_id}))
+    assert len(entries) == 1 and entries[0]['e_penalty'] == 40
+    manager = api(school.manager)
+    assert manager.post(url, {'action': 'withdraw', 'note': 'Встреча проведена'}, format='json').status_code == 200
+    teacher = api(school.teacher)
+    assert not repository.payroll_summary(teacher_id=teacher_id)
+    data = school.held_data(school.earlier)
+    result = teacher.post('/api/submitLesson', data, format='json')
+    assert result.status_code == 200 and result.json()['success'], result.json()
+    assert teacher.post('/api/submitLesson', data, format='json').status_code == 409
+    assert manager.post(url, school.decision, format='json').status_code == 409
+    fact = Lesson.objects.get(group=school.group)
+    for _ in range(2):
+        recalculate(lesson_ids=[fact.pk])
+    payroll = Payroll.objects.get(lesson_id=fact.pk)
+    assert payroll.payment == 500 and payroll.penalty == 65.5
+    summary = repository.payroll_summary(teacher_id, day, day)[0]
+    assert summary['sum_payment'] == 500 and summary['sum_penalty'] == 65.5
+    assert payroll_for_month(teacher_id, month)['penalty'] == 65.5
+    totals = services.my_payroll_month(teacher_id, month)['totals']
+    assert float(totals['penalty']) == 65.5 and float(totals['net']) == 434.5
+    assert teacher.get('/api/admin/payroll').status_code == 403
+    assert manager.get('/api/admin/payroll/summary').status_code == 403
+    assert teacher.get(f'/api/admin/dashboard/missed-lessons/{pk}').status_code == 403
+
+
+@pytest.mark.parametrize('enabled, amount, expected', [(True, '57.25', '57.25'), (False, '40', '0'), (True, '0', '0')])
+def test_missed_charge_after_manager_decision(school, enabled, amount, expected):
+    from decimal import Decimal
+    from apps.payroll.missed import late_penalty
+    from apps.payroll.models import PayRateVersion
+    from apps.payroll.repository import payroll_summary
+
+    day = school.earlier.scheduled_date
+    PayRateVersion.objects.create(effective_from=day, group_rate=300, individual_rate=500,
+                                  cancel_mode='fixed', cancel_value=0, penalty_enabled=enabled,
+                                  penalty_mode='per_student', missed_penalty_amount=amount)
+    assert late_penalty(day, day) == 0
+    _, url = submit_signal(school)
+    assert api(school.manager).post(url, school.decision, format='json').status_code == 200
+    rows = payroll_summary(school.teacher.teacher_id, day, day)
+    assert sum(row['sum_penalty'] for row in rows) == Decimal(expected)

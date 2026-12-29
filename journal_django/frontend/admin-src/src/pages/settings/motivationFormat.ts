@@ -15,9 +15,9 @@ export function cancelText(v: Pick<RateVersion, 'cancel_mode' | 'cancel_value'>)
   return v.cancel_mode === 'percent' ? `${fmtNum(v.cancel_value)} % от ставки` : fmtRub(v.cancel_value);
 }
 
-export function penaltyText(v: Pick<RateVersion, 'penalty_enabled' | 'penalty_mode' | 'penalty_amount'>): string {
+export function penaltyText(v: Pick<RateVersion, 'penalty_enabled' | 'penalty_mode' | 'penalty_amount' | 'missed_penalty_amount'>): string {
   if (!v.penalty_enabled) return 'выключен';
-  return `${fmtRub(v.penalty_amount)} ${PENALTY_MODE_LABELS[v.penalty_mode]}`;
+  return `Был — ${fmtRub(v.penalty_amount)} ${PENALTY_MODE_LABELS[v.penalty_mode]}, не был — ${fmtRub(v.missed_penalty_amount)} за занятие`;
 }
 
 export function lessonsRangeText(r: Pick<PersonalRate, 'lesson_from' | 'lesson_to'>): string {

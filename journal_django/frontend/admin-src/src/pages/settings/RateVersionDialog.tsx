@@ -29,7 +29,7 @@ interface Props {
 const PENALTY_OPTIONS = (Object.keys(PENALTY_MODE_LABELS) as PenaltyMode[])
   .map((v) => ({ value: v, label: PENALTY_MODE_LABELS[v] }));
 
-const FIELDS = ['effective_from', 'group_rate', 'individual_rate', 'cancel_value', 'penalty_amount', 'penalty_mode'];
+const FIELDS = ['effective_from', 'group_rate', 'individual_rate', 'cancel_value', 'penalty_amount', 'missed_penalty_amount', 'penalty_mode'];
 
 export function RateVersionDialog({ directions, base, editing, defaultDate, onClose }: Props) {
   const { toast } = useToast();
@@ -49,6 +49,7 @@ export function RateVersionDialog({ directions, base, editing, defaultDate, onCl
   const [cancelValue, setCancelValue] = useState(toField(base?.cancel_value ?? '50'));
   const [penaltyOn, setPenaltyOn] = useState(base?.penalty_enabled ?? false);
   const [penaltyMode, setPenaltyMode] = useState<PenaltyMode>(base?.penalty_mode ?? 'per_lesson');
+  const [missedAmount, setMissedAmount] = useState(toField(base?.missed_penalty_amount ?? '40'));
   const [penaltyAmount, setPenaltyAmount] = useState(toField(base?.penalty_amount ?? '40'));
   const [errors, setErrors] = useState<ServerErrors>({ fields: {}, directions: {}, general: '' });
 
@@ -63,6 +64,7 @@ export function RateVersionDialog({ directions, base, editing, defaultDate, onCl
     if (!norm(groupRate)) fields.group_rate = 'Укажите сумму';
     if (!norm(indRate)) fields.individual_rate = 'Укажите сумму';
     if (!norm(cancelValue)) fields.cancel_value = 'Укажите значение';
+    if (penaltyOn && !norm(missedAmount)) fields.missed_penalty_amount = 'Укажите сумму';
     if (penaltyOn && !norm(penaltyAmount)) fields.penalty_amount = 'Укажите сумму';
     if (Object.keys(fields).length) { setErrors({ fields, directions: {}, general: '' }); return; }
 
@@ -74,6 +76,7 @@ export function RateVersionDialog({ directions, base, editing, defaultDate, onCl
       cancel_value: norm(cancelValue),
       penalty_enabled: penaltyOn,
       penalty_mode: penaltyMode,
+      missed_penalty_amount: norm(missedAmount) || '0',
       penalty_amount: norm(penaltyAmount) || '0',
       // Шлём всю таблицу: пара пусто/пусто сервер сам превращает в «как по умолчанию».
       directions: directions.map((d) => ({
@@ -94,6 +97,7 @@ export function RateVersionDialog({ directions, base, editing, defaultDate, onCl
   const fe = errors.fields;
   const summary = {
     cancel_mode: cancelMode, cancel_value: norm(cancelValue), penalty_enabled: penaltyOn,
+    missed_penalty_amount: norm(missedAmount) || '0',
     penalty_mode: penaltyMode, penalty_amount: norm(penaltyAmount) || '0',
   };
   const changes: { label: string; before: string; after: string }[] = [];
@@ -173,10 +177,14 @@ export function RateVersionDialog({ directions, base, editing, defaultDate, onCl
           <h3 id="rate-penalty-heading">Поздний отчёт <HelpPopover>Штраф применяется только к позднему отчёту преподавателя из кабинета.</HelpPopover></h3>
           <Checkbox label="Штрафовать за отчёт позже дня занятия" checked={penaltyOn} onChange={(e) => setPenaltyOn(e.target.checked)} />
           {penaltyOn && <div className="motivation-conditional-fields">
-            <Field label="Как считать" error={fe.penalty_mode}><SelectInput aria-label="Как начислять штраф" options={PENALTY_OPTIONS} value={penaltyMode}
+            <Field label="Как считать для «Был»" error={fe.penalty_mode}><SelectInput aria-label="Как начислять штраф" options={PENALTY_OPTIONS} value={penaltyMode}
               onChange={(e) => setPenaltyMode(e.target.value as PenaltyMode)} /></Field>
-            <Field label="Сумма, ₽" error={fe.penalty_amount}><NumberInput min={0} step="0.01" value={penaltyAmount}
+            <Field label="Был, ₽" error={fe.penalty_amount}><NumberInput min={0} step="0.01" value={penaltyAmount}
               aria-label="Сумма штрафа, ₽" onChange={(e) => setPenaltyAmount(e.target.value)} /></Field>
+            <Field label="Не был · за занятие, ₽" error={fe.missed_penalty_amount}>
+              <NumberInput min={0} step="0.01" value={missedAmount} aria-label="Не был · за занятие, ₽"
+                onChange={(e) => setMissedAmount(e.target.value)} />
+            </Field>
           </div>}
 
         </section>

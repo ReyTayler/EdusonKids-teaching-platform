@@ -241,10 +241,11 @@ def submit_lesson(account_id: int, validated: dict) -> dict:
     if expected is not None:
         target = lesson if lesson and lesson.id == validated.get('plannedLessonId') else None
         missed_lessons.check_snapshot(target, expected)
-        if missed_lessons.effective_teacher(target) != lesson_teacher_id:
+    if lesson:
+        if missed_lessons.effective_teacher(lesson) != lesson_teacher_id:
             return {'_error': 'Занятие вам не назначено', '_status': 403}
         now = msk_now()
-        if missed_lessons.slot(target) > (now.date(), now.time()):
+        if missed_lessons.slot(lesson) > (now.date(), now.time()):
             return {'success': False, 'error': 'Занятие ещё не наступило.'}
     day = calendar_date.fromisoformat(date)
     missed_lessons.require_clear(
@@ -313,7 +314,8 @@ def submit_lesson(account_id: int, validated: dict) -> dict:
     #    только когда оно однозначно в группе, иначе — отказ до записи.
     stud_rows = repository.resolve_students(ids['group_id'])
     by_id = {r['student_id']: r for r in stud_rows}
-    if expected is not None and {student.get('id') for student in students} != set(by_id):
+    if expected is not None and (len(students) != len(by_id) or
+                                 {student.get('id') for student in students} != set(by_id)):
         raise missed_lessons.ReportConflict(
             'Состав группы изменился. Проверьте список учеников и подтвердите отчёт ещё раз.',
             code='lesson_roster_changed',
@@ -323,6 +325,7 @@ def submit_lesson(account_id: int, validated: dict) -> dict:
         by_name.setdefault(r['full_name'], []).append(r)
 
     attendance: list[dict] = []
+    seen = set()
     for s in students:
         if s.get('id') is not None:
             meta = by_id.get(s['id'])
@@ -352,6 +355,10 @@ def submit_lesson(account_id: int, validated: dict) -> dict:
                 'членств group_id=%s', ids['group_id'],
             )
             continue
+        if meta['student_id'] in seen:
+            raise missed_lessons.ReportConflict('Ученик отмечен дважды. Обновите список учеников.',
+                                                code='lesson_roster_changed')
+        seen.add(meta['student_id'])
         attendance.append({
             'student_id': meta['student_id'],
             'present': bool(s['present']),

@@ -8,7 +8,7 @@ const MAX_VISIBLE = 3;
 
 /** Месячная сетка (десктоп/планшет) — 6 недель × 7 дней, «хвосты» соседних месяцев приглушены. */
 export function MonthGrid({
-  teacherView = false,
+  lessonCards = false,
   monthAnchor,
   lessonsByDate,
   today,
@@ -16,7 +16,7 @@ export function MonthGrid({
   resolveColor,
 }: {
   /** Первое число видимого месяца (UTC-полночь). */
-  teacherView?: boolean;
+  lessonCards?: boolean;
   monthAnchor: Date;
   /** Дата ('YYYY-MM-DD') → уроки этого дня, уже отфильтрованные по направлению. */
   lessonsByDate: Map<string, Occurrence[]>;
@@ -38,7 +38,7 @@ export function MonthGrid({
   });
 
   return (
-    <div className={teacherView ? 'month-wrap teacher-month' : 'month-wrap'}>
+    <div className={lessonCards ? 'month-wrap teacher-month' : 'month-wrap'}>
       <div className="month-head">
         {DAY_SHORT.map((d) => (
           <div key={d} className="month-col-head">{d}</div>
@@ -68,7 +68,7 @@ export function MonthGrid({
                       onKeyDown={(e) => { if (e.key === 'Enter') onSelect(occ, e); }}
                       title={occ.reportWaiting || occ.status === 'moved' || occ.status === 'cancelled' ? occ.label : undefined}
                     >
-                      {teacherView ? (
+                      {lessonCards ? (
                         <>
                           {!occ.reportWaiting && occ.movedFrom && <span className="cal-moved" title={occ.movedFrom}>↪</span>}
                           <TeacherLessonContent occ={occ} showReport />

@@ -191,6 +191,26 @@ def build_calendar(
     Возвращает {occurrences, unscheduled, window} — контракт сохранён 1:1.
     teacher_id=None → занятия ВСЕХ преподавателей (admin-календарь без фильтра).
     """
+    return {
+        'occurrences': _calendar_rows(window_from, window_to, teacher_id),
+        # unscheduled — пер-преподавательский data-quality сигнал (группы без плана).
+        # В режиме «все преподаватели» (teacher_id=None) панель была бы по всей школе
+        # и шумной — пропускаем, оставляя только реальные занятия.
+        'unscheduled': repository.groups_without_plan(teacher_id) if teacher_id is not None else [],
+        'window': {'from': window_from.isoformat(), 'to': window_to.isoformat()},
+    }
+
+
+def teacher_agenda(teacher_id: int) -> dict:
+    if teacher_id is None:
+        return {'occurrences': []}
+    rows = _calendar_rows(datetime.date.min, datetime.date.max, teacher_id)
+    history = [row for row in rows if row['status'] in (DONE, OVERDUE)]
+    upcoming = [row for row in rows if row['status'] == PENDING][:4]
+    return {'occurrences': history + upcoming}
+
+
+def _calendar_rows(window_from: datetime.date, window_to: datetime.date, teacher_id: int | None) -> list[dict]:
     rows = repository.planned_lessons_in_window(window_from, window_to, teacher_id)
     group_ids = sorted({r['group_pk'] for r in rows})
     students = repository.student_names_by_group(group_ids)
@@ -206,14 +226,7 @@ def build_calendar(
         occurrences.append(_extra_lesson_occurrence_dict(r, now))
 
     occurrences.sort(key=lambda x: (x['date'], x['time'] or ''))
-    return {
-        'occurrences': occurrences,
-        # unscheduled — пер-преподавательский data-quality сигнал (группы без плана).
-        # В режиме «все преподаватели» (teacher_id=None) панель была бы по всей школе
-        # и шумной — пропускаем, оставляя только реальные занятия.
-        'unscheduled': repository.groups_without_plan(teacher_id) if teacher_id is not None else [],
-        'window': {'from': window_from.isoformat(), 'to': window_to.isoformat()},
-    }
+    return occurrences
 
 
 def availability_by_teacher(

@@ -172,6 +172,7 @@ class MissedLessonReport(models.Model):
     kind = models.CharField(max_length=12, default='course')
     student = models.ForeignKey('students.Student', null=True, on_delete=models.PROTECT)
     source_lesson_id = models.PositiveIntegerField(null=True)
+    late_penalty = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     expected_count = models.PositiveIntegerField(null=True)
     original_date = models.DateField()
     original_time = models.TimeField()

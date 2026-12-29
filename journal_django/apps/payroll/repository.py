@@ -22,6 +22,7 @@ from django.db.models.functions import Coalesce
 
 from apps.core.utils.orm import dictrow, dictrows
 
+from .missed import charges
 from .models import CancellationPay, Payroll
 
 
@@ -57,6 +58,7 @@ SORTABLE: dict[str, str] = {
 DEFAULT_SORT_BY = 'lesson_date'
 DEFAULT_SORT_DIR = 'desc'
 
+KIND_MISSED = 'missed'
 KIND_LESSON = 'lesson'
 KIND_CANCELLATION = 'cancellation'
 
@@ -170,7 +172,7 @@ def payroll_entries(sort_by: str = DEFAULT_SORT_BY, sort_dir: str = DEFAULT_SORT
     пагинатор (StandardPagination во вьюхе) считает COUNT и режет страницу по
     объединённому набору в SQL.
 
-    filter[kind]=lesson|cancellation оставляет одну половину. sort_by — ключ
+    filter[kind]=lesson|cancellation|missed оставляет один вид. sort_by — ключ
     SORTABLE (проверяет вьюха). Строки — словари с ключами e_*, в ответ API их
     переводит entry_row.
     """
@@ -188,13 +190,27 @@ def payroll_entries(sort_by: str = DEFAULT_SORT_BY, sort_dir: str = DEFAULT_SORT
                                group_field='group', date_field='lesson_date')
         cols = _entry_columns(KIND_CANCELLATION)
         parts.append(cancels.annotate(**cols).values(*cols))
+    if kind in (None, KIND_MISSED):
+        missed = _filter_part(charges(), filters, group_field='group', date_field='original_date')
+        cols = _entry_columns(KIND_CANCELLATION)
+        cols.update({
+            'e_kind': Value(KIND_MISSED, output_field=TextField()),
+            'e_date': F('original_date'),
+            'e_time': F('original_time'),
+            'e_payment': Value(Decimal('0.00'), output_field=_MONEY),
+            'e_penalty': F('late_penalty'),
+            'e_is_manual': Value(False),
+            'e_calc_payment': _null(_MONEY),
+            'e_rule_note': Value('Поздний отчёт «Не был» за занятие', output_field=TextField()),
+        })
+        parts.append(missed.annotate(**cols).values(*cols))
     if not parts:
         # Неизвестный вид — пустой набор той же формы (вьюха его не пропускает;
         # защита от тихой выдачи всего).
         cols = _entry_columns(KIND_LESSON)
         parts.append(Payroll.objects.none().annotate(**cols).values(*cols))
 
-    combined = parts[0] if len(parts) == 1 else parts[0].union(parts[1], all=True)
+    combined = parts[0] if len(parts) == 1 else parts[0].union(*parts[1:], all=True)
     sort_col = F(SORTABLE.get(sort_by) or SORTABLE[DEFAULT_SORT_BY])
     # NULLS LAST в обе стороны: у отмены нет номера урока, и при desc PostgreSQL
     # по умолчанию поднял бы её наверх.
@@ -275,7 +291,12 @@ def payroll_summary(
         row = _row(r['teacher_id'], r['teacher_name'])
         row['cancellations_count'] = str(r['cancellations_count'])
         row['sum_cancellations_payment'] = r['sum_payment']
-    # sum_payment — к начислению всего (уроки + отмены); штраф — только уроки.
+    missed = _filter_part(charges(), {
+        'teacher_id': teacher_id, 'date_from': date_from, 'date_to': date_to,
+    }, group_field='group', date_field='original_date')
+    for r in missed.values('teacher_id', teacher_name=F('teacher__name')).annotate(total=Sum('late_penalty')):
+        _row(r['teacher_id'], r['teacher_name'])['sum_penalty'] += r['total']
+    # sum_payment — к начислению всего (уроки + отмены); штраф включает поздние сигналы.
     for row in result_by_teacher.values():
         row['sum_payment'] = row['sum_lessons_payment'] + row['sum_cancellations_payment']
 

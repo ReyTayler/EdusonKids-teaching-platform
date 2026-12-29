@@ -190,8 +190,14 @@ def record_lesson(*,
         # коммита друг друга и создали два урока. Тот же приём, что в
         # apps.extra_lessons.services.burn (lock_for_record).
         position = None
-        if planned_lesson_id is not None:
+        if planned_lesson_id is None:
+            from apps.scheduling.missed_lessons import guard_fact_match
+            guard_fact_match(group_id, lesson_date, lesson_number)
+        else:
+            from apps.scheduling.missed_lessons import require_queue_if_reported
             position = lock_course_position(planned_lesson_id, group_id)
+            if position is not None:
+                require_queue_if_reported(group_id, planned_lesson_id)
             if position is None:
                 # Позицию отменили/удалили между предпроверкой и локом. Молча
                 # продолжать нельзя: без позиции ядро уходит на расчёт номера из
@@ -373,6 +379,13 @@ def update_lesson(lesson_id: int, fields: dict) -> Optional[dict]:
     # Одна транзакция на всю правку: урок, привязка к плану, ключ отправки и
     # дата отзыва меняются вместе или никак (и одним контекстом журнала).
     with transaction.atomic():
+        if {'lesson_number', 'lesson_type', 'lesson_date'}.intersection(fields):
+            from apps.scheduling.missed_lessons import guard_fact_match
+            current = Lesson.objects.select_for_update().filter(pk=lesson_id).first()
+            if current is None:
+                return None
+            guard_fact_match(current.group_id, fields.get('lesson_date', current.lesson_date),
+                             fields.get('lesson_number', current.lesson_number))
         return _update_lesson(lesson_id, fields)
 
 

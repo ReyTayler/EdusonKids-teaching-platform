@@ -158,6 +158,25 @@ def my_payroll_month(teacher_id: int, month: str) -> dict:
     # (lesson_type: regular/extra/…) с ним не пересекаются, контракт строк уроков
     # не меняется. Полей урока (номер, состав, длительность) у отмены нет — null.
     cancellations = repository.teacher_month_cancellations(teacher_id, date_from, date_to)
+    missed = repository.charges().filter(
+        teacher_id=teacher_id, original_date__range=(date_from, date_to),
+    ).select_related('group__direction')
+    for report in missed:
+        amount = report.late_penalty
+        sum_penalty += amount
+        rows.append({
+            'lessonId': None, 'cancellationId': None, 'reportId': report.pk,
+            'time': report.original_time, 'date': report.original_date,
+            'group': report.group.name, 'direction': report.group.direction.name if report.group.direction else None,
+            'directionColor': report.group.direction.color if report.group.direction else None,
+            'lessonNumber': None, 'kind': 'missed', 'durationMinutes': None,
+            'totalStudents': None, 'presentCount': None, 'payment': _money(Decimal('0')),
+            'penalty': _money(amount), 'net': _money(-amount),
+            'rule': {'code': 'calc', 'text': '0 ₽', 'note': 'Урок не состоялся'},
+            'penaltyNote': 'Поздний отчёт «Не был» за занятие',
+            'excludedNote': None, 'adjusted': False, 'isManual': False,
+            'ruleNote': 'Урок не состоялся', 'calcPayment': _money(Decimal('0')), 'calcPenalty': _money(amount),
+        })
     for c in cancellations:
         payment = Decimal(c['payment'])
         sum_payment += payment

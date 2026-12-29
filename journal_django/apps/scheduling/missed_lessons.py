@@ -84,11 +84,29 @@ def require_clear(group_id, day, at, *, include_unfilled=True):
         raise ReportConflict(message, code='lesson_report_blocked', blocker=blocked)
 
 
+def waiting_for(lesson):
+    # Id сохраняется при переносе времени, исходный слот — при пересборке плана.
+    return open_reports().filter(group_id=lesson.group_id).filter(
+        Q(planned_lesson_id=lesson.pk) |
+        Q(original_date=lesson.scheduled_date, original_time=lesson.scheduled_time),
+    )
+
+
+def guard_fact_match(group_id, day, number):
+    # link_facts может привязать свободный факт по номеру или по дате.
+    lock_reporting_group(group_id)
+    if open_reports().filter(group_id=group_id).filter(
+        Q(original_date=day) | Q(lesson_number=number),
+    ).exists():
+        raise ReportConflict('По этому номеру или дате есть открытый сигнал. Сверьте расписание.',
+                             code='lesson_report_blocked')
+
+
 def require_queue_if_reported(group_id, lesson_id):
     lesson = PlannedLesson.objects.filter(pk=lesson_id, group_id=group_id).first()
-    if lesson and open_reports().filter(group_id=group_id, original_date=lesson.scheduled_date,
-                                        original_time=lesson.scheduled_time).exists():
-        raise ValueError('По занятию есть открытый сигнал. Обработайте его в Дашборде.')
+    if lesson and waiting_for(lesson).exists():
+        raise ReportConflict('По занятию есть открытый сигнал. Обработайте его в Дашборде.',
+                             code='lesson_report_blocked')
 
 
 def check_snapshot(lesson, expected):
@@ -120,8 +138,7 @@ def teacher_report_status(lesson_id, teacher_id):
     if teacher_id is None or effective_teacher(lesson) != teacher_id:
         raise PermissionDenied()
     day, at = slot(lesson)
-    waiting = open_reports().filter(group_id=lesson.group_id,
-                                    original_date=day, original_time=at).exists()
+    waiting = waiting_for(lesson).exists()
     now = msk_now()
     return {'lesson': snapshot(lesson), 'waiting': waiting,
             'available': (day, at) <= (now.date(), now.time()),
@@ -153,9 +170,14 @@ def submit_missed(lesson_id, account, data):
         getattr(existing, key) == value for key, value in fields.items()
     ):
         return existing
+    if waiting_for(lesson).exclude(original_date=day, original_time=at).exists():
+        raise ReportConflict('По занятию есть сигнал. Менеджеру нужно сверить расписание.',
+                             code='missed_report_needs_review')
     require_clear(lesson.group_id, day, at)
     _invalidate_registry()
+    from apps.payroll.missed import late_penalty
     return MissedLessonReport.objects.create(
+        late_penalty=late_penalty(day, now.date()),
         group_id=lesson.group_id, planned_lesson=lesson, teacher_id=account.teacher_id,
         expected_count=GroupMembership.objects.filter(
             group_id=lesson.group_id, active=True,
@@ -198,10 +220,10 @@ def resolve(report_id, data, request):
     if report.state != MissedLessonState.OPEN:
         raise ReportConflict('Сигнал уже обработан.', code='missed_report_resolved')
     matches = list(matching_slots(report)[:2])
-    if len(matches) != 1:
+    if len(matches) != 1 and data['action'] != 'withdraw':
         raise ReportConflict('Исходная встреча изменилась. Сверьте расписание группы.',
                              code='missed_report_needs_review')
-    lesson = matches[0]
+    lesson = matches[0] if len(matches) == 1 else None
     if data['action'] == 'withdraw':
         report.state = MissedLessonState.WITHDRAWN
         report.resolution_note = data['note']
@@ -234,7 +256,8 @@ def resolve(report_id, data, request):
             group_id=report.group_id, lesson_date=report.original_date,
             scheduled_time=report.original_time,
         )
-    report.planned_lesson = lesson
+    if lesson is not None:
+        report.planned_lesson = lesson
     report.resolved_by = request.user
     report.resolved_at = msk_now()
     report.save()

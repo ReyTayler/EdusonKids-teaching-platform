@@ -23,7 +23,7 @@ function plural(count: number, forms: string[]): string {
 function PayrollRow({ entry }: { entry: PayrollEntry }) {
   const kindLabel = LESSON_KIND_LABEL[entry.kind];
   const hasPenalty = isPositive(entry.penalty);
-  const isCancellation = entry.kind === 'cancellation';
+  const hasAttendance = entry.lessonId != null;
   const time = entry.time ? entry.time.slice(0, 5) : null;
 
   return (
@@ -50,7 +50,7 @@ function PayrollRow({ entry }: { entry: PayrollEntry }) {
         {/* Пояснение сервера — единственная расшифровка суммы: ставку фронт не
             выводит сам. У отмены состава урока нет — «пришли из» не показываем. */}
         <div className="pr-formula">
-          {!isCancellation && (
+          {hasAttendance && (
             <>
               <span className="pr-attendance">
                 пришли {entry.presentCount} из {entry.totalStudents}
@@ -144,7 +144,7 @@ export default function PayrollPage() {
           ) : (
             <div className="t-panel">
               {data?.rows.map((entry) => (
-                <PayrollRow key={entry.lessonId ?? `c${entry.cancellationId}`} entry={entry} />
+                <PayrollRow key={entry.lessonId ?? (entry.reportId ? `m${entry.reportId}` : `c${entry.cancellationId}`)} entry={entry} />
               ))}
             </div>
           )}

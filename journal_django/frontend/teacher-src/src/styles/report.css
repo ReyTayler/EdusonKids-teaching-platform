@@ -53,3 +53,48 @@
 @media (max-width: 600px) {
   .rstat-bar { grid-template-columns: 1fr; }
 }
+
+.teacher-calendar.agenda-collapsed { grid-template-columns: minmax(0, 1fr); }
+.teacher-calendar .agenda-toggle { order: 1; }
+.teacher-calendar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(224px, 17vw, 284px);
+  gap: 10px;
+  align-items: start;
+}
+.teacher-calendar > .cal-page { min-width: 0; }
+.agenda {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 14px;
+  font-size: var(--fs-xs);
+  color: var(--text2);
+}
+.agenda h2 { font-size: 16px; color: var(--text); margin: 0 0 10px; }
+.agenda-row + h2, .agenda p + h2 { margin-top: 20px; }
+.agenda-history { max-height: 52dvh; overflow: auto; margin-top: 12px; }
+.agenda-history:empty::after { content: 'Нет занятий'; }
+.agenda-row {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 11px 4px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.agenda-row:hover { background: var(--bg); }
+.agenda-row:focus-visible { outline-offset: -2px; }
+.agenda-row strong { color: var(--text); font-size: 14px; }
+.agenda-row small { font-size: inherit; }
+.agenda-row .done { color: var(--success); }
+.agenda-row .overdue { color: var(--warning); }
+@media (max-width: 1250px) {
+  .teacher-calendar { grid-template-columns: minmax(0, 1fr); }
+}

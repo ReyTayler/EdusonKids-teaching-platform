@@ -142,8 +142,11 @@ CMD ["python", "main.py"]
 # Один релиз для всех прикладных процессов production.
 FROM app AS platform
 USER root
+# nginx читает закрытые файлы 0640 через группу приложения на read-only томе media.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends nginx-light \
+ && sed -i 's/^user www-data;$/user www-data eduson;/' /etc/nginx/nginx.conf \
+ && grep -qx 'user www-data eduson;' /etc/nginx/nginx.conf \
  && rm -rf /var/lib/apt/lists/* /etc/nginx/sites-enabled/default
 COPY --from=web /app/frontend/ /app/frontend/
 COPY --from=web /etc/nginx/snippets/ /etc/nginx/snippets/

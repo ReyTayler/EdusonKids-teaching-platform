@@ -10,16 +10,8 @@ RegistryService — «Реестр куратора»: список активн
 сортировка — ORDER BY, срез — LIMIT/OFFSET штатным DRF-пагинатором. Так реестр
 держит тысячи учеников, не вычитывая весь список в память на каждый запрос.
 
-ОСТАТОК В EDUSON — ОСТАТОК КУРСА, А НЕ ДЕНЕГ (спека этапа 3, раздел B). Оплат в
-Eduson нет (решение владельца на этапе 1), и прежний пул «куплено − пройдено»
-метил «Закрыт» всю школу. Поле по-прежнему называется `balance` (имя в API и
-ключ сортировки не менялись), но значит «сколько уроков курса осталось»:
-    balance = Σ по активным членствам длина курса группы − attended,
-где длина — apps.groups.course_length (groups.lessons_total, пусто → программа
-направления), а attended — тот же прогресс, что в колонке «Пройдено»
-(lessons_done + неоплачиваемые пропуски). Остаток и прогресс выводятся из одной
-пары planned/attended, поэтому разъехаться не могут. Нет активного курса →
-остатка нет (NULL), а не 0: иначе «Без группы» целиком стал бы «Закрыт».
+Баланс пакета = покупки с возвратами минус платные посещения по всем группам.
+Прогресс курса рассчитывается отдельно по активным членствам.
 
 Сводка (get_summary) — агрегаты по всей активной популяции (это тотал, считать
 всех неизбежно), поэтому кэшируется (Redis) и прогревается Celery-beat. Список —
@@ -46,6 +38,7 @@ from apps.memberships.models import GroupMembership
 from apps.scheduling import repository as sched_repo
 from apps.scheduling.occurrences import CANCELLED, OVERDUE, PENDING
 from apps.scheduling.models import PlannedLesson
+from apps.payments.models import Payment
 from apps.students.models import Student
 
 # Порог «простоя» (дней без проведённого урока).
@@ -64,7 +57,7 @@ SORT_DIRS = ('asc', 'desc')
 
 # Кэш сводки: короткий TTL (базовая свежесть для всех мутаций); оплаты
 # инвалидируют явно; в проде Celery-beat держит тёплым. Список НЕ кэшируется.
-SUMMARY_CACHE_KEY = 'registry:summary'
+SUMMARY_CACHE_KEY = 'registry:summary:package'
 SUMMARY_TTL = 120  # секунд
 
 _DEC = DecimalField(max_digits=20, decimal_places=2)
@@ -96,11 +89,8 @@ def _month_bounds(today: datetime.date) -> tuple[datetime.date, datetime.date]:
 def classify(balance, last_date, next_date, today: datetime.date,
              cancellations: int = 0) -> dict:
     """
-    Остаток курса/даты → флаги сигналов (пересекающиеся) + статус-бейдж (самый
+    Баланс пакета и даты → флаги сигналов (пересекающиеся) + статус-бейдж (самый
     срочный). closed > ending > idle > no_plan > ok. Точечно тестируемо на границах.
-
-    balance=None — у ученика нет активного курса (режим «Без группы»): ни
-    «Закрыт», ни «Заканчивается» про него сказать нельзя.
 
     «Отмены» — только флаг сегмента, в статус-бейдж не входит: отменённое
     занятие — повод присмотреться, а не состояние ученика, и вытеснять им
@@ -108,8 +98,8 @@ def classify(balance, last_date, next_date, today: datetime.date,
     """
     cutoff = _idle_cutoff(today)
     flags = {
-        'closed': balance is not None and balance <= 0,
-        'ending': balance is not None and 0 < balance <= 2,
+        'closed': balance <= 0,
+        'ending': 0 < balance <= 2,
         'idle': last_date is not None and last_date < cutoff,
         'no_plan': next_date is None,
         'cancellations': cancellations > 0,
@@ -123,6 +113,46 @@ def classify(balance, last_date, next_date, today: datetime.date,
 # коррелированные Subquery по student_id → без fan-out от JOIN'ов.
 # ---------------------------------------------------------------------------
 
+def _attended_units_subquery():
+    """
+    Σ отработанных уроков (half-lesson: 45→0.5) по посещениям ученика.
+
+    Факт доп.урока (lesson_type='extra') учитывается: в новой модели компенсации
+    исходный пропуск остаётся present=false, а потребление идёт от самого факта
+    доп.урока (его вес = длительность исходного урока), поэтому один пропуск
+    списывается ровно один раз (см. apps/finances/repository.py, тот же инвариант).
+
+    is_free=False — там же и по той же причине: «бесплатное занятие» посещено
+    (present=true), но денег не берёт и баланс не списывает. Без этого фильтра
+    реестр занижал остаток на каждое бесплатное занятие и метил ученика «Закрыт»
+    при живом абонементе (прод, 12.08.2026).
+    """
+    return Subquery(
+        LessonAttendance.objects
+        .filter(student_id=OuterRef('pk'), present=True, is_free=False)
+        .values('student_id')
+        .annotate(u=Coalesce(Sum(Case(
+            When(lesson__lesson_duration_minutes=45, then=Value(Decimal('0.5'))),
+            default=Value(Decimal('1')),
+            output_field=_DEC,
+        )), _ZERO_DEC))
+        .values('u')[:1],
+        output_field=_DEC,
+    )
+
+
+def _purchased_subquery():
+    """Σ купленных уроков (net, с учётом возвратов как отрицательных строк)."""
+    return Subquery(
+        Payment.objects
+        .filter(student_id=OuterRef('pk'))
+        .values('student_id')
+        .annotate(s=Coalesce(Sum('lessons_count', output_field=_DEC), _ZERO_DEC))
+        .values('s')[:1],
+        output_field=_DEC,
+    )
+
+
 def _course_total_expr():
     """Длина курса группы для queryset'а членств (правило — apps.groups.course_length)."""
     return effective_total_lessons_expr('group__')
@@ -132,9 +162,7 @@ def _membership_sum_subquery(expr):
     """
     Σ выражения по активным membership ученика (в активных группах).
 
-    Без Coalesce внутри: «нет ни одного членства / ни одной известной длины
-    курса» должно остаться NULL — для остатка курса это «не знаем», а не 0.
-    Где нужен ноль, вызывающий оборачивает в Coalesce сам.
+    Без членств SUM возвращает NULL.
     """
     return Subquery(
         GroupMembership.objects
@@ -269,10 +297,7 @@ def _last_lesson_subquery():
     """
     Дата последнего посещённого занятия (для idle-флага).
 
-    Намеренно БЕЗ exclude(lesson_type='extra'), в отличие от
-    _attended_units_subquery: доп.урок — реальное присутствие ученика, его
-    дата корректно двигает «последнее занятие» вперёд. Исключается из баланса
-    (там задвоение), но не из активности/engagement-сигнала.
+    Учитываем и бесплатные, и дополнительные занятия: оба вида дают активность.
     """
     return Subquery(
         LessonAttendance.objects
@@ -333,10 +358,10 @@ def base_students_qs(today: datetime.date, *, no_group: bool = False) -> QuerySe
                 output_field=_DEC,
             ),
             planned=Coalesce(F('course_total'), _ZERO_DEC),
-            # Остаток КУРСА (см. докстринг модуля); NULL - x = NULL сохраняет
-            # «нет курса» без отдельного CASE.
             balance=ExpressionWrapper(
-                F('course_total') - F('attended'), output_field=_DEC,
+                Coalesce(_purchased_subquery(), _ZERO_DEC)
+                - Coalesce(_attended_units_subquery(), _ZERO_DEC),
+                output_field=_DEC,
             ),
             last_lesson=_last_lesson_subquery(),
             next_lesson=_next_lesson_subquery(today),
@@ -399,15 +424,36 @@ def _summary_rows(today: datetime.date) -> list[dict]:
         )
     )
 
-    # Дата последнего занятия. Бесплатное занятие её двигает (ученик был), как
-    # и в _last_lesson_subquery списка.
-    last_lesson = dict(
-        LessonAttendance.objects
+    purchased = dict(
+        Payment.objects
+        .values('student_id')
+        .annotate(s=Coalesce(Sum('lessons_count', output_field=_DEC), _ZERO_DEC))
+        .values_list('student_id', 's')
+    )
+
+    # Один проход по посещениям даёт сразу оба поля: Σ отработанных уроков
+    # (45 мин = 0.5) и дату последнего занятия.
+    #
+    # is_free разводит эти два поля: бесплатное занятие баланс не списывает
+    # (вес 0, как в _attended_units_subquery и apps/finances), но ученик на нём
+    # БЫЛ — дату последнего занятия оно двигает. Поэтому фильтр стоит внутри
+    # CASE, а не в .filter(): иначе из-под Max ушли бы те же строки и человек с
+    # одними бесплатными занятиями ложно попал бы в «простой».
+    attendance = {
+        r['student_id']: r
+        for r in LessonAttendance.objects
         .filter(present=True)
         .values('student_id')
-        .annotate(last=Max('lesson__lesson_date'))
-        .values_list('student_id', 'last')
-    )
+        .annotate(
+            units=Coalesce(Sum(Case(
+                When(is_free=True, then=_ZERO_DEC),
+                When(lesson__lesson_duration_minutes=45, then=Value(Decimal('0.5'))),
+                default=Value(Decimal('1')),
+                output_field=_DEC,
+            )), _ZERO_DEC),
+            last=Max('lesson__lesson_date'),
+        )
+    }
 
     # Отмены месяца: JOIN к членствам — по строке на (занятие, членство), а у
     # ученика в группе членство одно (UNIQUE group+student), так что Count
@@ -458,11 +504,12 @@ def _summary_rows(today: datetime.date) -> list[dict]:
             # build_summary ключ не читает — он нужен сверке с base_students_qs
             # (тест test_summary_batch_matches_annotated_queryset) и отладке.
             'student_id': sid,
-            'balance': (to_decimal(course_total) - attended
-                        if course_total is not None else None),
+            'balance': to_decimal(purchased.get(sid, 0)) - to_decimal(
+                attendance.get(sid, {}).get('units', 0)
+            ),
             'attended': attended,
             'planned': course_total if course_total is not None else Decimal('0'),
-            'last_lesson': last_lesson.get(sid),
+            'last_lesson': attendance.get(sid, {}).get('last'),
             'next_lesson': next_lesson.get(sid),
             'cancellations': cancellations.get(sid, 0),
         })
@@ -560,8 +607,7 @@ def serialize_rows(students: list) -> list[dict]:
 
     out: list[dict] = []
     for s in students:
-        # None (нет активного курса) не превращаем в 0 — это был бы «Закрыт».
-        balance = js_number(to_decimal(s.balance)) if s.balance is not None else None
+        balance = js_number(to_decimal(s.balance))
         attended = to_decimal(s.attended or 0)
         planned = int(s.planned or 0)
         progress_pct = round(float(attended) / planned * 100) if planned > 0 else None
@@ -609,8 +655,8 @@ def build_summary() -> dict:
         for k in signals:
             if flags[k]:
                 signals[k] += 1
-        # lessons_ahead — уроков курса впереди по школе (только положительные остатки).
-        if balance is not None and balance > 0:
+        # lessons_ahead — оплаченных уроков впереди по школе (только положительные остатки).
+        if balance > 0:
             lessons_ahead += to_decimal(balance)
         planned = int(r['planned'] or 0)
         if planned > 0:

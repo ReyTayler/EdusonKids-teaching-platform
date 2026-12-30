@@ -73,7 +73,7 @@ export default function RegistryTab() {
         <KpiCard
           label="На продление"
           value={dash(kpis?.renewal_upsell)}
-          hint="осталось ≤2 урока + курс пройден"
+          hint="пакет закрыт или осталось до 2 уроков"
           tone="warning"
         />
         <KpiCard
@@ -85,9 +85,9 @@ export default function RegistryTab() {
         />
         <KpiCard label="Средний прогресс" value={dash(kpis?.avg_progress, (n) => `${n}%`)} tone="info" />
         <KpiCard
-          label="Уроков курса впереди"
+          label="Оплачено вперёд"
           value={dash(kpis?.lessons_ahead, (n) => n.toLocaleString('ru-RU'))}
-          hint="сумма остатков по курсам"
+          hint="сумма положительных балансов в уроках"
         />
         <KpiCard
           label="Отменено занятий"

@@ -404,7 +404,6 @@
 .reg-badge--idle   { color: var(--info); background: var(--info-bg); border-color: var(--info-line); }
 .reg-badge--ok     { color: var(--ok);   background: var(--ok-bg);   border-color: var(--ok-line); }
 .reg-badge--cancel { color: var(--warn); background: var(--warn-bg); border-color: var(--warn-line); font-family: var(--font-mono); }
-.reg-badge--over   { color: var(--info); background: var(--info-bg); border-color: var(--info-line); }
 .reg-badge--no_plan {
   color: var(--text2);
   background: var(--bg2);

@@ -157,8 +157,8 @@ def test_batch_matches_annotated_queryset(graph):
 def test_batch_values_are_correct(graph):
     """Сходимость путей мало стоит, если оба считают неверно — закрепляем числа."""
     a = _new_rows(TODAY)[graph['a']]
-    # Остаток КУРСА: оплата (8 уроков) и журнал посещений на него не влияют.
-    assert a['balance'] == 20 - 5               # курс 12 + 8, пройдено 3 + 2
+    # Баланс пакета не зависит от прогресса по двум курсам.
+    assert a['balance'] == 6.5                  # 8 куплено, списано 1 + 0.5
     assert a['attended'] == 5                   # 3 + 2 по двум членствам
     assert a['planned'] == 20                   # 12 (ручная длина) + 8 (направление)
     assert a['last_lesson'] == datetime.date(2026, 6, 10)
@@ -168,7 +168,7 @@ def test_batch_values_are_correct(graph):
 def test_student_without_data_stays_in_population(graph):
     """Ученик без оплат, посещений и плана не выпадает и получает нули/None."""
     b = _new_rows(TODAY)[graph['b']]
-    assert b['balance'] == 12                   # весь курс группы впереди
+    assert b['balance'] == 0
     assert b['attended'] == 0
     assert b['planned'] == 12
     assert b['cancellations'] == 0

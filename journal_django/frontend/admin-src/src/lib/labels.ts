@@ -33,7 +33,7 @@ export const ROLE_LABELS: Record<Role, string> = {
 // Подписи бейджа и строк сигналов. Коды приходят с бэка (registry_service.classify).
 
 export const REGISTRY_STATUS_LABELS: Record<RegistryStatus, string> = {
-  closed:  'Курс пройден',
+  closed:  'Пакет закрыт',
   ending:  'Заканчивается',
   idle:    'Простой',
   no_plan: 'Нет плана',
@@ -44,7 +44,7 @@ export const REGISTRY_STATUS_LABELS: Record<RegistryStatus, string> = {
 export const REGISTRY_SEGMENT_LABELS: Record<RegistrySegment, string> = {
   all:           'Все',
   ending:        'Заканчивается',
-  closed:        'Курс пройден',
+  closed:        'Пакет закрыт',
   idle:          'Простой',
   no_plan:       'Нет плана',
   cancellations: 'Есть отмены',
@@ -52,7 +52,7 @@ export const REGISTRY_SEGMENT_LABELS: Record<RegistrySegment, string> = {
 
 export const REGISTRY_SIGNAL_LABELS: Record<Exclude<RegistrySegment, 'all'>, string> = {
   ending:        'Заканчивается (осталось ≤2 урока) — предложить продление',
-  closed:        'Курс пройден — предложить новый',
+  closed:        'Пакет закрыт — предложить продление',
   idle:          'Простой (больше 14 дней без урока)',
   no_plan:       'Нет плана (нет будущих занятий)',
   cancellations: 'Есть отмены занятий в этом месяце',

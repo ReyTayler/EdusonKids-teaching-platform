@@ -57,12 +57,6 @@ def test_status_rank_matches_priority_order():
     assert svc.STATUS_PRIORITY[0] == 'closed' and svc.STATUS_PRIORITY[-1] == 'ok'
 
 
-def test_classify_without_course_is_neither_closed_nor_ending():
-    """balance=None — у ученика нет активного курса: «Закрыт» про него сказать нельзя."""
-    f = svc.classify(balance=None, last_date=RECENT, next_date=RECENT, today=TODAY)
-    assert f['closed'] is False and f['ending'] is False
-    assert f['status'] == 'ok'
-
 
 def test_classify_half_lesson_left_is_ending():
     f = svc.classify(balance=0.5, last_date=RECENT, next_date=RECENT, today=TODAY)

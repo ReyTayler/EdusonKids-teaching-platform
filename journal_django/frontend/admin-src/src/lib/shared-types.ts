@@ -462,8 +462,8 @@ export interface RegistryStudent {
   student_name: string;
   codes: string[];
   teacher_names: string[];
-  /** Остаток уроков курса (может быть 0.5 и отрицательным); null — нет активного курса. */
-  balance: number | null;
+  /** Баланс пакета по всем направлениям с учётом возвратов и посещений. */
+  balance: number;
   attended: number;
   planned: number;
   progress_pct: number | null;

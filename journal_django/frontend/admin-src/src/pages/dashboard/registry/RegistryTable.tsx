@@ -21,27 +21,6 @@ interface Props {
   title?: string;
 }
 
-// Остаток уроков курса. null — нет активного курса; отрицательный — проведено
-// больше, чем в курсе (не долг и не ошибка, поэтому без красного).
-function RemainingCell({ value }: { value: number | null }) {
-  if (value === null) return <span className="reg-balance reg-balance--zero">—</span>;
-  if (value < 0) {
-    return (
-      <span className="reg-balance">
-        {fmtLessons(value)}{' '}
-        <span className="reg-badge reg-badge--over" title="Проведено больше уроков, чем в курсе">
-          сверх курса
-        </span>
-      </span>
-    );
-  }
-  return (
-    <span className={`reg-balance${value === 0 ? ' reg-balance--zero' : ''}`}>{fmtLessons(value)}</span>
-  );
-}
-
-/** Вне компонента: лупа стоит в шапке страницы «Дашборд», а таблица — во вкладке;
- * обоим нужен один список полей. */
 export const REGISTRY_COLUMNS: Column<RegistryStudent>[] = [
   {
     key: 'status',
@@ -91,25 +70,10 @@ export const REGISTRY_COLUMNS: Column<RegistryStudent>[] = [
   },
   {
     key: 'balance',
-    label: 'Осталось уроков',
+    label: 'Баланс уроков',
     sortable: true,
     sortKey: 'balance',
-    cell: (r) => <RemainingCell value={r.balance} />,
-  },
-  {
-    key: 'cancellations',
-    label: 'Отмены',
-    sortable: false,
-    // Показываем только если есть: колонка из нулей — шум.
-    cell: (r) =>
-      r.cancellations > 0 ? (
-        <span
-          className="reg-badge reg-badge--cancel"
-          title="Отмены занятий в этом месяце в группах ученика"
-        >
-          {r.cancellations}
-        </span>
-      ) : null,
+    cell: (r) => <span className={`reg-balance${r.balance <= 0 ? ' reg-balance--zero' : ''}`}>{fmtLessons(r.balance)}</span>,
   },
   {
     key: 'last_lesson_date',

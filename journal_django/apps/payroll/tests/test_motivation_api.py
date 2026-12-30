@@ -111,6 +111,7 @@ def test_create_version_recalculates_its_period(motivation_admin_client, db_scho
     body = resp.json()
     # Пересчитан только урок с даты версии: раньше неё ставки по-прежнему нет.
     assert body['recalculated'] == 1
+    assert body['missed_penalty_amount'] == '40.00'
     assert body['group_rate'] == '600.00'
     assert body['created_by_name'] == 'Тест Мотивация Админ'
     assert _payment(late) == D('600.00')
@@ -264,6 +265,7 @@ def test_delete_only_version_leaves_no_rate(motivation_admin_client, db_school):
 @pytest.mark.parametrize('overrides,field', [
     ({'cancel_value': '150'}, 'cancel_value'),
     ({'group_rate': '-1'}, 'group_rate'),
+    ({'missed_penalty_amount': '-1'}, 'missed_penalty_amount'),
     ({'penalty_amount': '-5'}, 'penalty_amount'),
     ({'cancel_mode': 'bonus'}, 'cancel_mode'),
 ])

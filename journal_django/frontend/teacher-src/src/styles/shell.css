@@ -42,3 +42,5 @@
 .t-nav-link.active { background: var(--accent); color: var(--on-accent); }
 .t-main { max-width: var(--content-max); padding: var(--page-pad-y) var(--page-pad-x) var(--space-10); }
 @media (max-width: 900px) { .t-main { padding: var(--space-4); } }
+
+.t-main { max-width: none; padding-inline: 10px; }

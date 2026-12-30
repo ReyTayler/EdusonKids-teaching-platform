@@ -77,11 +77,13 @@ export const LESSON_TYPE_OPTIONS: { value: LessonType; label: string }[] =
 export const PAYROLL_KIND_LABELS: Record<PayrollKind, string> = {
   lesson:       'Урок',
   cancellation: 'Отмена',
+  missed: 'Не был',
 };
 
 export const PAYROLL_KIND_FILTER_OPTIONS: { value: string; label: string }[] = [
   { value: 'lesson',       label: 'Уроки' },
   { value: 'cancellation', label: 'Отмены' },
+  { value: 'missed', label: 'Не был' },
 ];
 
 // ===== Тип строки во вкладке «Уроки» карточки ученика =====

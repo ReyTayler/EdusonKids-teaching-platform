@@ -101,7 +101,8 @@ def _open_reports_for_slot():
 
 def _report_waiting():
     return Exists(_open_reports_for_slot().filter(
-        original_date=OuterRef('scheduled_date'), original_time=OuterRef('scheduled_time'),
+        Q(planned_lesson_id=OuterRef('pk')) |
+        Q(original_date=OuterRef('scheduled_date'), original_time=OuterRef('scheduled_time')),
     ))
 
 

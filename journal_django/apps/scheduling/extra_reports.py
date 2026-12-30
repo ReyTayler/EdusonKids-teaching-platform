@@ -66,7 +66,9 @@ def submit_extra(pk, account, data):
         raise ReportConflict('Сигнал уже ждёт решения менеджера.')
     source = row.missed_lesson
     _invalidate_registry()
+    from apps.payroll.missed import late_penalty
     return MissedLessonReport.objects.create(
+        late_penalty=late_penalty(row.scheduled_date, msk_now().date()),
         group_id=source.group_id if source else row.group_id, assignment_id=pk, kind=row.kind,
         student_id=row.student_id, source_lesson_id=row.missed_lesson_id, expected_count=1,
         submitted_by=account, teacher_id=account.teacher_id, original_date=row.scheduled_date,

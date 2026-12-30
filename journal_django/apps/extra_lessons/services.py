@@ -400,7 +400,7 @@ def get_assignment_for_teacher(resolution_id: int, teacher_id: int) -> Optional[
     """None → не найдено ИЛИ принадлежит другому преподавателю (единый 404 —
     не раскрываем чужим существование резолюции)."""
     full = repository.get_resolution_full(resolution_id)
-    if full is None or full['assigned_teacher_id'] != teacher_id:
+    if not teacher_id or full is None or full['assigned_teacher_id'] != teacher_id:
         return None
     return full
 
@@ -442,7 +442,7 @@ def record(
     full = repository.get_resolution_full(resolution_id)
     if full is None:
         return None
-    if full['assigned_teacher_id'] != teacher_id:
+    if not teacher_id or full['assigned_teacher_id'] != teacher_id:
         raise NotTeachersAssignment('Это назначение принадлежит другому преподавателю.')
     # Быстрая проверка без блокировки — не гейтит запись, только 404/403.
     # Авторитетная проверка статуса — под select_for_update() ниже, в atomic().
@@ -470,6 +470,13 @@ def record(
         if ((expected_date and locked['scheduled_date'] != expected_date) or
                 (expected_time and locked['scheduled_time'] != expected_time)):
             raise Conflict('Встреча перенесена. Обновите календарь.', code='assignment_changed')
+
+        from apps.core.utils.dates import msk_now
+        now = msk_now()
+        if not locked['scheduled_date'] or locked['scheduled_date'] > now.date() or (
+                locked['scheduled_date'] == now.date() and locked['scheduled_time']
+                and locked['scheduled_time'] > now.time()):
+            raise Conflict('Занятие ещё не началось.', code='assignment_not_started')
 
         # Параметры факта различаются по типу резолюции: makeup наследует
         # позицию/длительность/группу от ПРОПУЩЕННОГО урока; extra (сверх курса,

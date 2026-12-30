@@ -29,14 +29,14 @@ import { SelectInput } from '../../components/form/SelectInput';
 const PAYROLL_COLUMNS: Column<PayrollEntry>[] = [
   { key: 'kind', label: 'Вид', sortable: true, searchable: true,
     searchOptions: PAYROLL_KIND_FILTER_OPTIONS,
-    cell: (r) => r.kind === 'cancellation'
+    cell: (r) => r.kind === 'missed' ? <StatusBadge tone="info">Не был</StatusBadge> : r.kind === 'cancellation'
       ? <StatusBadge tone="info">{PAYROLL_KIND_LABELS.cancellation}</StatusBadge>
       : PAYROLL_KIND_LABELS.lesson },
   { key: 'lesson_date', label: 'Дата', sortable: true, searchable: false,
     cell: (r) => {
       const date = fmtDate(r.lesson_date);
       // У отмены урока нет — ссылаться некуда, показываем дату и время отмены.
-      if (r.kind === 'cancellation') {
+      if (r.kind === 'cancellation' || r.kind === 'missed') {
         return r.scheduled_time ? `${date} · ${r.scheduled_time.slice(0, 5)}` : date;
       }
       return <EntityLink section="lessons" id={r.lesson_id} text={date} />;
@@ -200,6 +200,7 @@ function PayrollListView({ search }: { search: SearchProps }) {
   };
 
   const rowAction = (r: PayrollEntry) => {
+    if (r.kind === 'missed') return null;
     const items: ActionMenuItem[] = [
       { label: 'Изменить сумму', onSelect: () => setEditing(r) },
     ];

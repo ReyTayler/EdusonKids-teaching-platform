@@ -22,10 +22,8 @@ SIMPLE_JWT = {
 # ---------------------------------------------------------------------------
 # Email в dev — console backend (Фаза 2)
 # ---------------------------------------------------------------------------
-# У Eduson локально нет SMTP: без console backend вход с email-OTP упал бы на
-# отправке письма. Код входа печатается в консоль runserver.
-# В prod переопределяется на smtp.EmailBackend (production.py); тесты pytest-django
-# подменяет на locmem сам.
+# На локальном стенде можно отдельно включить доставку кодов входа.
+EMAIL_OTP_SMTP = env.bool('EMAIL_OTP_SMTP', default=False)
 EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 
 # ---------------------------------------------------------------------------

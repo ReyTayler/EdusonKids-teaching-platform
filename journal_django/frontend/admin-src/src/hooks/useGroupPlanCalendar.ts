@@ -98,6 +98,7 @@ export function useGroupPlanCalendar(
         seq: r.seq,
         lessonNumber: r.lesson_number,
         isHalf,
+        durationMinutes: group.lesson_duration_minutes,
         isExtra: r.is_extra,
         status: r.status,
         reportWaiting: r.report_waiting,

@@ -43,7 +43,7 @@ from apps.payroll.serializers import (
 
 _MONTH_RE = re.compile(r'^(\d{4})-(0[1-9]|1[0-2])$')
 
-_KINDS = (repository.KIND_LESSON, repository.KIND_CANCELLATION)
+_KINDS = (repository.KIND_LESSON, repository.KIND_CANCELLATION, repository.KIND_MISSED)
 
 
 def _sort_params(request: Request, whitelist, default_by: str, default_dir: str) -> tuple[str, str]:

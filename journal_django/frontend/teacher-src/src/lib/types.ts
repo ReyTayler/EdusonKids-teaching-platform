@@ -305,7 +305,8 @@ export interface PayrollEntry {
   directionColor: string | null;
   /** null у отмены. */
   lessonNumber: string | null;
-  kind: PayrollLessonKind | 'cancellation';
+  kind: PayrollLessonKind | 'cancellation' | 'missed';
+  reportId?: number;
   durationMinutes: number | null;
   totalStudents: number | null;
   presentCount: number | null;

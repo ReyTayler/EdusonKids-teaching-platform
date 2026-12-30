@@ -29,6 +29,7 @@ import json
 from django.db import transaction
 from rest_framework import status
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
+from rest_framework.parsers import JSONParser
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -292,6 +293,7 @@ def _save_journal(pk, changes, role):
 
 class LessonJournalView(APIView):
     permission_classes = [ReadStaffWriteAdmin]
+    parser_classes = [JSONParser]
 
     def get(self, request, pk):
         if request.user.role != 'superadmin':
@@ -310,12 +312,15 @@ class LessonJournalView(APIView):
                          'rule_note': result.rule_note})
 
     def patch(self, request, pk):
-        if ('payroll' in request.data or 'reset' in request.data) and request.user.role != 'superadmin':
-            raise PermissionDenied()
+        if not isinstance(request.data, dict):
+            raise ValidationError({'error': 'Ожидается объект изменений.'})
         serializer = JournalSaveSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
-            return Response(_save_journal(pk, serializer.validated_data, request.user.role))
+            changes = serializer.validated_data
+            if request.user.role != 'superadmin' and ('payroll' in changes or changes['reset']):
+                raise PermissionDenied()
+            return Response(_save_journal(pk, changes, request.user.role))
         except UnpaidAttendanceBlocked as e:
             return Response({'error': str(e), 'code': UNPAID_ATTENDANCE_BLOCKED}, status=400)
         except LessonWithoutPresentStudents as e:

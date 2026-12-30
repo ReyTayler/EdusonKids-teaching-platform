@@ -253,7 +253,7 @@ export interface ExtraLessonCreateResult {
 // ===== Payroll =====
 // Зарплату считает сервер (движок мотивации). Деньги приходят строками —
 // точный Decimal, арифметику над ними на фронте не делаем.
-export type PayrollKind = 'lesson' | 'cancellation';
+export type PayrollKind = 'lesson' | 'cancellation' | 'missed';
 
 /** Строка общего списка «Зарплата»: урок или оплаченная отмена. */
 export interface PayrollEntry {
@@ -739,6 +739,7 @@ export interface RateVersion {
   penalty_enabled: boolean;
   penalty_mode: PenaltyMode;
   penalty_amount: string;
+  missed_penalty_amount: string;
   created_by: ID | null;
   created_by_name: string | null;
   created_at: string;
@@ -763,6 +764,7 @@ export interface RateVersionPayload {
   penalty_enabled: boolean;
   penalty_mode: PenaltyMode;
   penalty_amount: string;
+  missed_penalty_amount: string;
   directions: { direction_id: ID; group_rate: string | null; individual_rate: string | null }[];
 }
 

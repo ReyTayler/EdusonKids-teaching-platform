@@ -21,10 +21,14 @@ teardown делает `flush` — то есть ЧИСТИТ таблицы те
 """
 from __future__ import annotations
 
+import datetime
 import threading
 
 import pytest
 from django.db import connection, connections
+from django.utils import timezone
+
+from apps.payments.models import Payment
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -62,7 +66,16 @@ def race_group():
             'VALUES (%s, %s, 0, true)', [group_id, student_id],
         )
 
+    # Обе попытки должны дойти до проверки дубля даже после списания за первый урок.
+    payment = Payment.objects.create(
+        student_id=student_id, direction_id=direction_id, subscriptions_count=1,
+        lessons_count=8, unit_price=8000, total_amount=8000,
+        paid_at=datetime.date(2026, 1, 1), created_at=timezone.now(), created_by='race-test',
+    )
+
     yield group_id, teacher_id, student_id
+
+    payment.delete()
 
     with connection.cursor() as cur:
         cur.execute('DELETE FROM lesson_attendance WHERE student_id = %s', [student_id])

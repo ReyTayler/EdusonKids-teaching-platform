@@ -37,6 +37,7 @@ def school(db):
     from apps.directions.models import Direction
     from apps.groups.models import Group
     from apps.memberships.models import GroupMembership
+    from apps.payments.models import Payment
     from apps.students.models import Student
     from apps.teachers.models import Teacher
 
@@ -50,6 +51,11 @@ def school(db):
                 for i in range(3)]
     for s in students:
         GroupMembership.objects.create(group=group, student=s, lessons_done=0, active=True)
+        Payment.objects.create(
+            student=s, direction=direction, subscriptions_count=1, lessons_count=8,
+            unit_price=8000, total_amount=8000, paid_at=datetime.date(2026, 1, 1),
+            created_at=now, created_by='payroll-test',
+        )
     return {'group': group, 'teacher': teacher, 'students': students}
 
 

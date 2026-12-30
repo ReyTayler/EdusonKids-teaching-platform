@@ -92,10 +92,9 @@ def assert_students_paid(present_student_ids: list[int]) -> None:
     (apps.lessons.services.record_lesson, apps.lessons.repository.update_attendance_cell)
     и доп.уроков (apps.extra_lessons.services).
 
-    No-op и при выключенном settings.PAYMENT_BALANCE_GUARD (режим Eduson: оплаты в
-    платформе не ведутся, баланс у всех <= 0). Флаг проверяется ЗДЕСЬ, в единственной
-    точке гарда, а не у вызывающих: иначе каждый новый путь записи пришлось бы
-    помнить подчинить флагу. Занятие при этом остаётся обычным платным присутствием —
+    При выключенном settings.PAYMENT_BALANCE_GUARD проверка пропускается.
+    Флаг проверяется здесь, в одной точке для всех путей записи.
+    Занятие при этом остаётся обычным платным присутствием —
     это не allow_debt-путь и не is_free: никаких пометок в данных не появляется.
     """
     if not present_student_ids or not settings.PAYMENT_BALANCE_GUARD:

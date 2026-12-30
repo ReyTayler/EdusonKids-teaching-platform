@@ -67,7 +67,7 @@
 
 **Half-lesson**: `duration=45min → 0.5 урока`, иначе 1. Канон веса — `apps/lessons/weights.py`.
 
-**Гард оплат** — `settings.PAYMENT_BALANCE_GUARD` (по умолчанию `False`: Eduson оплаты в платформе не ведёт). Единственная точка проверки при записи — `apps/lessons/repository.assert_students_paid` (урок, ячейка, доп.урок); у продлений — `apps/renewals/repository.move_deal` (балансовый гейт «Продлён») и маршрутизация в авто-стадию «Ждём оплату» (`engine._target_auto_stage`, `rebuild.plan_for_student`: без гарда сделка идёт по «Урок N», рубеж цикла не меняется). Teacher SPA получает флаг в `GroupData.paymentGuard`, карточка канбана продлений — в `payment_guard`. Тесты поведения KOTOKOD подключают фикстуру `payment_balance_guard_on` (корневой `conftest.py`).
+**Гард оплат** — `settings.PAYMENT_BALANCE_GUARD` (по умолчанию `True` в Eduson). Единственная точка проверки при записи — `apps/lessons/repository.assert_students_paid` (урок, ячейка, доп.урок); у продлений — `apps/renewals/repository.move_deal` (балансовый гейт «Продлён») и маршрутизация в авто-стадию «Ждём оплату» (`engine._target_auto_stage`, `rebuild.plan_for_student`: без гарда сделка идёт по «Урок N», рубеж цикла не меняется). Teacher SPA получает флаг в `GroupData.paymentGuard`, карточка канбана продлений — в `payment_guard`. Тесты обоих режимов используют фикстуры `payment_balance_guard_on` и `payment_balance_guard_off` в корневом `conftest.py`.
 
 **Зарплата преподавателей — движок «Мотивации»** (спека `../docs/specs/2026-10-20-eduson-motivation-payroll-design.md`, 2026-10-21). Ставки KOTOKOD (`calculator.py`) удалены. Правила — только `apps/payroll/engine.py` (чистые функции), пересчёт по БД — `apps/payroll/recalc.py` (`recalculate`, `recalculate_cancellations`), API ставок — `apps/payroll/motivation.py`, экран — «Система → Настройки → Мотивация» (superadmin).
 - Ставка: формат группы × направление, версия на дату урока (`PayRateVersion`/`PayRateDirection`); нет версии → 0 с пояснением. Персональные ставки — `PersonalRate` и датированные `PersonalRateTerm`, ограничения пересечений — EXCLUDE (`btree_gist`).
@@ -109,7 +109,7 @@
 Файл — `platform/.env` (не коммитится); образец с пояснениями — `.env.example`. Серверный режим — `DJANGO_SETTINGS_MODULE=config.settings.production`, используется и на staging. Конфигурация staging — отдельные env-файлы, образцы и скрипт в `deploy/docker/`. Наличие и значения секретов проверять без вывода их содержимого.
 
 Образец переменных — `.env.example`, Docker — `deploy/docker/.env.staging.example` и `bot.env.example`. Не дублировать секреты в документации. Важное:
-- `PAYMENT_BALANCE_GUARD=false` — оплаты в Eduson не ведутся.
+- `PAYMENT_BALANCE_GUARD=true` — локально и на проде блокирует присутствие при балансе ≤ 0 и учитывает баланс при продлении.
 - `REDIS_URL` включает Redis/Celery; без него — eager-выполнение задач и LocMemCache, расписанию нужен beat.
 - `TELEGRAM_BOT_TOKEN` журнала совпадает с `BOT_TOKEN` бота, `BOT_SERVICE_TOKEN` общий для интеграции; `TELEGRAM_GENERAL_CHAT_ID` — дубль уведомлений в общий чат.
 - Wiki в Docker — `/srv/media`, общий volume app/web; `KNOWLEDGE_X_ACCEL_PREFIX` согласован с internal location nginx.

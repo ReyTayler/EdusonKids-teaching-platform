@@ -117,6 +117,7 @@ def test_delete_lesson_full_rolls_back_lessons_done():
 @pytest.mark.django_db
 def test_update_attendance_cell_toggles_delta():
     d, t, g, s1, s2 = _seed(duration=90)
+    _seed_payment(s2.id, d.id)
     _seed_payment(s1.id, d.id)
     result = services.create_lesson_full({
         'lesson_date': '2026-01-13', 'teacher_id': t.id, 'group_id': g.id,

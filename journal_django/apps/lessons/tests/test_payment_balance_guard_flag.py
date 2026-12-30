@@ -1,14 +1,12 @@
 """
 Гард оплат под флагом settings.PAYMENT_BALANCE_GUARD.
 
-KOTOKOD: ученика с балансом (куплено − пройдено) <= 0 нельзя отметить
+По умолчанию ученика с балансом (куплено − списано) <= 0 нельзя отметить
 присутствующим — `assert_students_paid` бросает UnpaidAttendanceBlocked.
-Eduson оплаты в платформе не ведёт (их ноль), поэтому с гардом преподаватель не
-записал бы ни одного урока. Флаг по умолчанию выключен.
 
 Выключенный гард — это НЕ «бесплатное занятие» и НЕ «запись в долг» с пометкой:
 занятие остаётся обычным платным присутствием (баланс уходит в минус, зарплата
-начисляется), просто запрет не срабатывает. Включённый — прежнее поведение.
+начисляется), просто запрет не срабатывает.
 """
 from __future__ import annotations
 
@@ -63,15 +61,16 @@ def _record(ctx, teacher_id, present=True, present_classmate=None):
     )
 
 
-def test_default_is_off():
-    """Значение по умолчанию задаёт схема django-environ в base.py: без
-    переменной окружения гард выключен (режим Eduson)."""
+def test_guard_defaults_to_on_without_env_override(monkeypatch):
     from config.settings import base
-    assert base.env.scheme['PAYMENT_BALANCE_GUARD'] == (bool, False)
+
+    monkeypatch.delenv('PAYMENT_BALANCE_GUARD', raising=False)
+    assert base.env('PAYMENT_BALANCE_GUARD') is True
+    monkeypatch.setenv('PAYMENT_BALANCE_GUARD', 'false')
+    assert base.env('PAYMENT_BALANCE_GUARD') is False
 
 
-# --- выключенный гард (Eduson) ---------------------------------------------
-
+# Явное отключение для стендов без оплат.
 @pytest.mark.usefixtures('payment_balance_guard_off')
 class TestGuardOff:
 
@@ -117,7 +116,7 @@ class TestGuardOff:
         assert resp.status_code == 201, resp.json()
 
 
-# --- включённый гард (KOTOKOD) ----------------------------------------------
+# --- включённый гард (Eduson) ----------------------------------------------
 
 @pytest.mark.usefixtures('payment_balance_guard_on')
 class TestGuardOn:
